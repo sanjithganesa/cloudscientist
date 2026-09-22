@@ -1,0 +1,192 @@
+from datetime import datetime
+
+from app.agents.evidence_correlator import (
+    EvidenceCorrelator,
+)
+from app.models.evidence import Evidence
+from app.models.incident import Incident
+
+
+def test_evidence_is_sorted_by_timestamp():
+
+    incident = Incident(
+        incident_id="INC-001",
+        service="payment-api",
+        severity="HIGH",
+        started_at=datetime(
+            2026,
+            9,
+            22,
+            10,
+            30,
+        ),
+        symptoms=[
+            "API latency increased",
+        ],
+        affected_services=[
+            "payment-api",
+        ],
+        description="Test incident.",
+    )
+
+    evidence = [
+        Evidence(
+            source="CloudWatch",
+            timestamp=datetime(
+                2026,
+                9,
+                22,
+                10,
+                32,
+            ),
+            metric="database_cpu",
+            value=42,
+            description="Database CPU.",
+        ),
+        Evidence(
+            source="Deployment System",
+            timestamp=datetime(
+                2026,
+                9,
+                22,
+                10,
+                25,
+            ),
+            metric="deployment",
+            value={
+                "version": "v42",
+            },
+            description="Deployment v42.",
+        ),
+    ]
+
+    correlator = EvidenceCorrelator()
+
+    timeline = correlator.correlate(
+        incident,
+        evidence,
+    )
+
+    assert len(timeline.items) == 2
+
+    assert (
+        timeline.items[0].evidence.metric
+        == "deployment"
+    )
+
+    assert (
+        timeline.items[1].evidence.metric
+        == "database_cpu"
+    )
+
+
+def test_evidence_phase_before_incident():
+
+    incident = Incident(
+        incident_id="INC-001",
+        service="payment-api",
+        severity="HIGH",
+        started_at=datetime(
+            2026,
+            9,
+            22,
+            10,
+            30,
+        ),
+        symptoms=[
+            "API latency increased",
+        ],
+        affected_services=[
+            "payment-api",
+        ],
+        description="Test incident.",
+    )
+
+    evidence = [
+        Evidence(
+            source="Deployment System",
+            timestamp=datetime(
+                2026,
+                9,
+                22,
+                10,
+                25,
+            ),
+            metric="deployment",
+            value={
+                "version": "v42",
+            },
+            description="Deployment v42.",
+        ),
+    ]
+
+    correlator = EvidenceCorrelator()
+
+    timeline = correlator.correlate(
+        incident,
+        evidence,
+    )
+
+    item = timeline.items[0]
+
+    assert item.phase == "before_incident"
+
+    assert (
+        item.minutes_from_incident_start
+        == -5
+    )
+
+
+def test_evidence_phase_during_incident():
+
+    incident = Incident(
+        incident_id="INC-001",
+        service="payment-api",
+        severity="HIGH",
+        started_at=datetime(
+            2026,
+            9,
+            22,
+            10,
+            30,
+        ),
+        symptoms=[
+            "API latency increased",
+        ],
+        affected_services=[
+            "payment-api",
+        ],
+        description="Test incident.",
+    )
+
+    evidence = [
+        Evidence(
+            source="CloudWatch",
+            timestamp=datetime(
+                2026,
+                9,
+                22,
+                10,
+                32,
+            ),
+            metric="database_connections",
+            value=495,
+            description="Connections increased.",
+        ),
+    ]
+
+    correlator = EvidenceCorrelator()
+
+    timeline = correlator.correlate(
+        incident,
+        evidence,
+    )
+
+    item = timeline.items[0]
+
+    assert item.phase == "during_incident"
+
+    assert (
+        item.minutes_from_incident_start
+        == 2
+    )
