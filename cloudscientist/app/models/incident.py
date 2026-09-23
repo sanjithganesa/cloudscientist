@@ -3,7 +3,9 @@ from typing import List, Optional
 
 from pydantic import BaseModel
 
-# To writ e a code that standardises the data that is being retrived from the logs
+from app.models.scenario import IncidentScenario
+
+
 class Incident(BaseModel):
     incident_id: str
     service: str
@@ -17,3 +19,5 @@ class Incident(BaseModel):
     affected_services: List[str]
 
     description: str
+
+    scenario: Optional[IncidentScenario] = None

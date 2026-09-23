@@ -1,11 +1,15 @@
 from typing import List
 
+from app.agents.causal_reasoner import CausalReasoner
 from app.agents.evidence_correlator import EvidenceCorrelator
+from app.agents.hypothesis_challenger import HypothesisChallenger
+from app.agents.hypothesis_scorer import HypothesisScorer
+from app.agents.root_cause_analyzer import RootCauseAnalyzer
+
 from app.models.evidence import Evidence
 from app.models.hypothesis import Hypothesis
 from app.models.incident import Incident
 from app.models.investigation import InvestigationResult
-from app.models.timeline import EvidenceTimeline
 
 
 class InvestigatorAgent:
@@ -13,12 +17,20 @@ class InvestigatorAgent:
     def __init__(self):
 
         self.correlator = EvidenceCorrelator()
+        self.scorer = HypothesisScorer()
+        self.challenger = HypothesisChallenger()
+        self.causal_reasoner = CausalReasoner()
+        self.root_cause_analyzer = RootCauseAnalyzer()
 
     def investigate(
         self,
         incident: Incident,
         evidence: List[Evidence],
     ) -> InvestigationResult:
+
+        # -----------------------------------------
+        # Build evidence timeline
+        # -----------------------------------------
 
         timeline = self.correlator.correlate(
             incident,
@@ -34,15 +46,13 @@ class InvestigatorAgent:
         db_connection_evidence = [
             item
             for item in timeline.items
-            if item.evidence.metric
-            == "database_connections"
+            if item.evidence.metric == "database_connections"
         ]
 
         connection_error_evidence = [
             item
             for item in timeline.items
-            if item.evidence.metric
-            == "application_error"
+            if item.evidence.metric == "application_error"
         ]
 
         if (
@@ -50,60 +60,98 @@ class InvestigatorAgent:
             and connection_error_evidence
         ):
 
-            supporting = [
-                (
-                    "Database connections increased "
-                    "to 495."
-                ),
-                (
-                    "Application failed to acquire "
-                    "a database connection."
-                ),
-            ]
+            connection_value = (
+                db_connection_evidence[0]
+                .evidence
+                .value
+            )
 
-            # Check whether the evidence happened
-            # during the incident.
+            error_description = (
+                connection_error_evidence[0]
+                .evidence
+                .description
+            )
+
+            supporting = []
+            contradicting = []
+
+            # -----------------------------------------
+            # Connection count
+            # -----------------------------------------
+
+            if (
+                isinstance(connection_value, (int, float))
+                and connection_value >= 400
+            ):
+
+                supporting.append(
+                    f"Database connections increased to "
+                    f"{connection_value}."
+                )
+
+            else:
+
+                contradicting.append(
+                    f"Database connections were only "
+                    f"{connection_value}."
+                )
+
+            # -----------------------------------------
+            # Application connection failure
+            # -----------------------------------------
+
+            if "connection" in error_description.lower():
+
+                supporting.append(
+                    "Application failed to acquire a database connection."
+                )
+
+            else:
+
+                contradicting.append(
+                    "Application logs do not indicate a database "
+                    "connection acquisition failure."
+                )
+
+            # -----------------------------------------
+            # Temporal evidence
+            # -----------------------------------------
 
             temporal_evidence = [
                 item
                 for item in timeline.items
-                if item.phase == "during_incident"
-                and item.evidence.metric
-                in [
-                    "database_connections",
-                    "application_error",
-                ]
+                if (
+                    item.phase == "during_incident"
+                    and item.evidence.metric
+                    in [
+                        "database_connections",
+                        "application_error",
+                    ]
+                )
             ]
 
             if temporal_evidence:
 
                 supporting.append(
-                    "Connection-related evidence "
-                    "occurred during the incident."
+                    "Connection-related evidence occurred during "
+                    "the incident."
                 )
 
             hypotheses.append(
                 Hypothesis(
                     hypothesis_id="H1",
-                    title=(
-                        "Database connection "
-                        "pool exhaustion"
-                    ),
+                    title="Database connection pool exhaustion",
                     explanation=(
-                        "The database connection pool "
-                        "may have reached its capacity, "
-                        "preventing the application from "
+                        "The database connection pool may have reached "
+                        "its capacity, preventing the application from "
                         "acquiring connections."
                     ),
                     supporting_evidence=supporting,
-                    contradicting_evidence=[],
+                    contradicting_evidence=contradicting,
                     missing_evidence=[
-                        (
-                            "Configured database "
-                            "connection pool size"
-                        ),
+                        "Configured database connection pool size",
                     ],
-                    confidence=0.87,
+                    confidence=0.0,
                 )
             )
 
@@ -114,16 +162,18 @@ class InvestigatorAgent:
         db_cpu_evidence = [
             item
             for item in timeline.items
-            if item.evidence.metric
-            == "database_cpu"
+            if item.evidence.metric == "database_cpu"
         ]
 
         if db_cpu_evidence:
 
-            cpu_value = db_cpu_evidence[0].evidence.value
+            cpu_value = (
+                db_cpu_evidence[0]
+                .evidence
+                .value
+            )
 
             supporting = []
-
             contradicting = []
 
             if isinstance(cpu_value, (int, float)):
@@ -131,41 +181,33 @@ class InvestigatorAgent:
                 if cpu_value >= 80:
 
                     supporting.append(
-                        (
-                            f"Database CPU utilization "
-                            f"was {cpu_value}%."
-                        )
+                        f"Database CPU utilization was "
+                        f"{cpu_value}%."
                     )
 
                 else:
 
                     contradicting.append(
-                        (
-                            f"Database CPU utilization "
-                            f"was only {cpu_value}%."
-                        )
+                        f"Database CPU utilization was only "
+                        f"{cpu_value}%."
                     )
 
             hypotheses.append(
                 Hypothesis(
                     hypothesis_id="H2",
-                    title=(
-                        "Database CPU saturation"
-                    ),
+                    title="Database CPU saturation",
                     explanation=(
-                        "High database CPU utilization "
-                        "could reduce database responsiveness "
-                        "and contribute to API failures."
+                        "High database CPU utilization could reduce "
+                        "database responsiveness and contribute to "
+                        "API failures."
                     ),
                     supporting_evidence=supporting,
                     contradicting_evidence=contradicting,
                     missing_evidence=[
-                        (
-                            "Database CPU utilization "
-                            "over a longer time window"
-                        ),
+                        "Database CPU utilization over a longer "
+                        "time window",
                     ],
-                    confidence=0.21,
+                    confidence=0.0,
                 )
             )
 
@@ -176,8 +218,7 @@ class InvestigatorAgent:
         deployment_evidence = [
             item
             for item in timeline.items
-            if item.evidence.metric
-            == "deployment"
+            if item.evidence.metric == "deployment"
         ]
 
         if deployment_evidence:
@@ -185,13 +226,9 @@ class InvestigatorAgent:
             deployment = deployment_evidence[0]
 
             supporting = []
-
             contradicting = []
 
-            if (
-                deployment.phase
-                == "before_incident"
-            ):
+            if deployment.phase == "before_incident":
 
                 supporting.append(
                     (
@@ -204,45 +241,98 @@ class InvestigatorAgent:
             else:
 
                 contradicting.append(
-                    (
-                        "Deployment did not occur "
-                        "before the incident."
+                    "Deployment did not occur before the incident."
+                )
+
+            # -----------------------------------------
+            # Deployment/application configuration
+            # -----------------------------------------
+
+            deployment_errors = [
+                item
+                for item in timeline.items
+                if (
+                    item.evidence.metric == "application_error"
+                    and (
+                        "configuration"
+                        in item.evidence.description.lower()
                     )
+                )
+            ]
+
+            if deployment_errors:
+
+                supporting.append(
+                    "Application logs reported a configuration "
+                    "error associated with the deployment."
                 )
 
             hypotheses.append(
                 Hypothesis(
                     hypothesis_id="H3",
-                    title=(
-                        "Recent deployment caused "
-                        "application failure"
-                    ),
+                    title="Recent deployment caused application failure",
                     explanation=(
-                        "A recent deployment may have "
-                        "introduced a change that increased "
-                        "database connection demand or "
-                        "caused application failures."
+                        "A recent deployment may have introduced a "
+                        "configuration or application change that "
+                        "caused the service to fail."
                     ),
                     supporting_evidence=supporting,
                     contradicting_evidence=contradicting,
                     missing_evidence=[
-                        (
-                            "Application changes introduced "
-                            "in deployment v42"
-                        ),
-                        (
-                            "Comparison with previous "
-                            "deployment v41"
-                        ),
+                        "Application changes introduced in deployment v42",
+                        "Comparison with previous deployment v41",
                     ],
-                    confidence=0.35,
+                    confidence=0.0,
                 )
             )
+
+        # -----------------------------------------
+        # Score hypotheses
+        # -----------------------------------------
+
+        hypotheses = self.scorer.score(
+            hypotheses
+        )
+
+        # -----------------------------------------
+        # Challenge hypotheses
+        # -----------------------------------------
+
+        challenges = self.challenger.challenge(
+            hypotheses
+        )
+
+        # -----------------------------------------
+        # Build causal graph
+        # -----------------------------------------
+
+        causal_graph = self.causal_reasoner.reason(
+            incident=incident,
+            evidence=evidence,
+            hypotheses=hypotheses,
+        )
+
+        # -----------------------------------------
+        # Analyze root cause
+        # -----------------------------------------
+
+        root_cause = self.root_cause_analyzer.analyze(
+            hypotheses=hypotheses,
+            challenges=challenges,
+            causal_graph=causal_graph,
+        )
+
+        # -----------------------------------------
+        # Build investigation result
+        # -----------------------------------------
 
         return InvestigationResult(
             incident=incident,
             evidence=evidence,
             hypotheses=hypotheses,
+            challenges=challenges,
+            causal_graph=causal_graph,
+            root_cause=root_cause,
             summary=self._generate_summary(
                 hypotheses
             ),
@@ -252,6 +342,10 @@ class InvestigatorAgent:
                 )
             ),
         )
+
+    # -----------------------------------------
+    # Generate investigation summary
+    # -----------------------------------------
 
     def _generate_summary(
         self,
@@ -267,8 +361,7 @@ class InvestigatorAgent:
 
         highest_confidence = max(
             hypotheses,
-            key=lambda hypothesis:
-            hypothesis.confidence,
+            key=lambda hypothesis: hypothesis.confidence,
         )
 
         return (
@@ -277,6 +370,10 @@ class InvestigatorAgent:
             f"with confidence "
             f"{highest_confidence.confidence:.2f}."
         )
+
+    # -----------------------------------------
+    # Generate recommended next steps
+    # -----------------------------------------
 
     def _generate_next_steps(
         self,
@@ -287,9 +384,7 @@ class InvestigatorAgent:
 
         for hypothesis in hypotheses:
 
-            for missing in (
-                hypothesis.missing_evidence
-            ):
+            for missing in hypothesis.missing_evidence:
 
                 steps.append(missing)
 

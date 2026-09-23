@@ -144,7 +144,7 @@ def test_investigator_generates_hypotheses():
 
     assert (
         result.hypotheses[0].confidence
-        == 0.87
+        == 0.55
     )
 
     # --------------------------------------------------
@@ -158,7 +158,7 @@ def test_investigator_generates_hypotheses():
 
     assert (
         result.hypotheses[1].confidence
-        == 0.21
+        == 0.0
     )
 
     # --------------------------------------------------
@@ -173,7 +173,7 @@ def test_investigator_generates_hypotheses():
 
     assert (
         result.hypotheses[2].confidence
-        == 0.35
+        == 0.10
     )
 
     #Incidents

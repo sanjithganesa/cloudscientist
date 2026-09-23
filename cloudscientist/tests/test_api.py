@@ -41,7 +41,10 @@ def test_investigate_endpoint():
     # Incident
     # --------------------------------------------------
 
-    assert data["incident"]["incident_id"] == "INC-001"
+    assert (
+        data["incident"]["incident_id"]
+        == "INC-001"
+    )
 
     assert (
         data["incident"]["service"]
@@ -57,7 +60,7 @@ def test_investigate_endpoint():
     # Evidence
     # --------------------------------------------------
 
-    # EvidenceAgent now generates:
+    # EvidenceAgent generates:
     # 1. database_connections
     # 2. database_cpu
     # 3. application_error
@@ -133,9 +136,18 @@ def test_investigate_endpoint():
         == "payment-api"
     )
 
-    #Hypo
+    # --------------------------------------------------
+    # Hypotheses
+    # --------------------------------------------------
 
     assert len(data["hypotheses"]) == 3
+
+    # H1
+
+    assert (
+        data["hypotheses"][0]["hypothesis_id"]
+        == "H1"
+    )
 
     assert (
         data["hypotheses"][0]["title"]
@@ -144,7 +156,14 @@ def test_investigate_endpoint():
 
     assert (
         data["hypotheses"][0]["confidence"]
-        == 0.87
+        == 0.55
+    )
+
+    # H2
+
+    assert (
+        data["hypotheses"][1]["hypothesis_id"]
+        == "H2"
     )
 
     assert (
@@ -154,27 +173,179 @@ def test_investigate_endpoint():
 
     assert (
         data["hypotheses"][1]["confidence"]
-        == 0.21
+        == 0.0
+    )
+
+    # H3
+
+    assert (
+        data["hypotheses"][2]["hypothesis_id"]
+        == "H3"
     )
 
     assert (
-    data["hypotheses"][2]["title"]
-    == "Recent deployment caused application failure"
-    ) 
+        data["hypotheses"][2]["title"]
+        == "Recent deployment caused application failure"
+    )
 
     assert (
         data["hypotheses"][2]["confidence"]
-        == 0.35
+        == 0.10
     )
-    #Summary
+
+    # --------------------------------------------------
+    # Challenges
+    # --------------------------------------------------
+
+    assert len(data["challenges"]) == 3
+
+    # H1 Challenge
+
+    assert (
+        data["challenges"][0]["hypothesis_id"]
+        == "H1"
+    )
+
+    assert (
+        "does not yet prove"
+        in data["challenges"][0]["challenge"]
+    )
+
+    assert (
+        len(
+            data["challenges"][0]["weaknesses"]
+        )
+        > 0
+    )
+
+    assert (
+        len(
+            data["challenges"][0][
+                "alternative_explanations"
+            ]
+        )
+        > 0
+    )
+
+    assert (
+        len(
+            data["challenges"][0][
+                "required_evidence"
+            ]
+        )
+        > 0
+    )
+
+    # H2 Challenge
+
+    assert (
+        data["challenges"][1]["hypothesis_id"]
+        == "H2"
+    )
+
+    assert (
+        "contradicts CPU saturation"
+        in data["challenges"][1]["challenge"]
+    )
+
+    # H3 Challenge
+
+    assert (
+        data["challenges"][2]["hypothesis_id"]
+        == "H3"
+    )
+
+    assert (
+        "does not establish"
+        in data["challenges"][2]["challenge"]
+    )
+
+    # --------------------------------------------------
+    # Causal Graph
+    # --------------------------------------------------
+
+    assert "causal_graph" in data
+
+    causal_graph = data["causal_graph"]
+
+    # Nodes
+
+    assert len(causal_graph["nodes"]) >= 6
+
+    node_ids = {
+        node["node_id"]
+        for node in causal_graph["nodes"]
+    }
+
+    assert "deployment-v42" in node_ids
+
+    assert (
+        "database-connections"
+        in node_ids
+    )
+
+    assert (
+        "connection-failure"
+        in node_ids
+    )
+
+    assert "http-500" in node_ids
+
+    assert "api-latency" in node_ids
+
+    assert (
+        "h1-connection-pool"
+        in node_ids
+    )
+
+    # Edges
+
+    assert len(causal_graph["edges"]) >= 4
+
+    edge_pairs = {
+        (
+            edge["source"],
+            edge["target"],
+        )
+        for edge in causal_graph["edges"]
+    }
+
+    assert (
+        "deployment-v42",
+        "database-connections",
+    ) in edge_pairs
+
+    assert (
+        "database-connections",
+        "h1-connection-pool",
+    ) in edge_pairs
+
+    assert (
+        "h1-connection-pool",
+        "connection-failure",
+    ) in edge_pairs
+
+    assert (
+        "connection-failure",
+        "http-500",
+    ) in edge_pairs
+
+    # --------------------------------------------------
+    # Summary
+    # --------------------------------------------------
 
     assert (
         "Database connection pool exhaustion"
         in data["summary"]
     )
 
-    #next step
+    # --------------------------------------------------
+    # Recommended next steps
+    # --------------------------------------------------
 
-    assert len(
-        data["recommended_next_steps"]
-    ) > 0
+    assert (
+        len(
+            data["recommended_next_steps"]
+        )
+        > 0
+    )

@@ -1,0 +1,55 @@
+[
+  {
+    "incident_id": "EVAL-001",
+    "service": "payment-api",
+    "severity": "HIGH",
+    "started_at": "2026-09-22T10:30:00",
+    "symptoms": [
+      "API latency increased",
+      "HTTP 500 errors increased",
+      "database connections increased"
+    ],
+    "affected_services": [
+      "payment-api",
+      "orders-api",
+      "postgres-db"
+    ],
+    "description": "Payment API experiencing elevated latency and errors.",
+    "scenario": "connection_pool_exhaustion",
+    "expected_root_cause": "H1"
+  },
+  {
+    "incident_id": "EVAL-002",
+    "service": "orders-api",
+    "severity": "HIGH",
+    "started_at": "2026-09-23T10:30:00",
+    "symptoms": [
+      "API latency increased",
+      "HTTP 500 errors increased",
+      "database CPU increased"
+    ],
+    "affected_services": [
+      "orders-api",
+      "postgres-db"
+    ],
+    "description": "Orders API experiencing elevated latency caused by database resource pressure.",
+    "scenario": "database_cpu_saturation",
+    "expected_root_cause": "H2"
+  },
+  {
+    "incident_id": "EVAL-003",
+    "service": "payment-api",
+    "severity": "HIGH",
+    "started_at": "2026-09-24T10:30:00",
+    "symptoms": [
+      "API latency increased",
+      "HTTP 500 errors increased"
+    ],
+    "affected_services": [
+      "payment-api"
+    ],
+    "description": "Payment API began failing shortly after a new deployment.",
+    "scenario": "deployment_failure",
+    "expected_root_cause": "H3"
+  }
+]

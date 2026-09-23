@@ -3,6 +3,7 @@ from typing import List
 
 from app.models.evidence import Evidence
 from app.models.incident import Incident
+from app.models.scenario import IncidentScenario
 
 
 class LogsCollector:
@@ -14,26 +15,90 @@ class LogsCollector:
 
         evidence = []
 
-        evidence.append(
-            Evidence(
-                source="CloudWatch Logs",
-                timestamp=datetime(
-                    2026,
-                    9,
-                    22,
-                    10,
-                    32,
-                ),
-                metric="application_error",
-                value=(
-                    "Unable to acquire "
-                    "database connection"
-                ),
-                description=(
-                    "Application failed to acquire "
-                    "a database connection."
-                ),
+        scenario = incident.scenario
+
+        if scenario == IncidentScenario.CONNECTION_POOL_EXHAUSTION:
+
+            evidence.append(
+                Evidence(
+                    source="CloudWatch Logs",
+                    timestamp=datetime(
+                        2026,
+                        9,
+                        22,
+                        10,
+                        32,
+                    ),
+                    metric="application_error",
+                    value="Unable to acquire database connection",
+                    description=(
+                        "Application failed to acquire "
+                        "a database connection."
+                    ),
+                )
             )
-        )
+
+        elif scenario == IncidentScenario.DATABASE_CPU_SATURATION:
+
+            evidence.append(
+                Evidence(
+                    source="CloudWatch Logs",
+                    timestamp=datetime(
+                        2026,
+                        9,
+                        23,
+                        10,
+                        32,
+                    ),
+                    metric="application_error",
+                    value="Database query timeout",
+                    description=(
+                        "Application requests experienced "
+                        "database query timeouts."
+                    ),
+                )
+            )
+
+        elif scenario == IncidentScenario.DEPLOYMENT_FAILURE:
+
+            evidence.append(
+                Evidence(
+                    source="CloudWatch Logs",
+                    timestamp=datetime(
+                        2026,
+                        9,
+                        24,
+                        10,
+                        32,
+                    ),
+                    metric="application_error",
+                    value="Application configuration error",
+                    description=(
+                        "Application reported a configuration "
+                        "error after deployment."
+                    ),
+                )
+            )
+
+        else:
+
+            evidence.append(
+                Evidence(
+                    source="CloudWatch Logs",
+                    timestamp=datetime(
+                        2026,
+                        9,
+                        22,
+                        10,
+                        32,
+                    ),
+                    metric="application_error",
+                    value="Unable to acquire database connection",
+                    description=(
+                        "Application failed to acquire "
+                        "a database connection."
+                    ),
+                )
+            )
 
         return evidence

@@ -4,8 +4,8 @@ from app.models.evidence import Evidence
 from app.models.hypothesis import Hypothesis
 from app.models.incident import Incident
 from app.models.investigation import InvestigationResult
-
-
+from app.models.causal_graph import CausalGraph
+from app.models.root_cause import RootCauseAnalysis
 def test_investigation_result_creation():
 
     incident = Incident(
@@ -56,18 +56,44 @@ def test_investigation_result_creation():
     )
 
     result = InvestigationResult(
-        incident=incident,
-        evidence=evidence,
-        hypotheses=[hypothesis],
-        summary=(
+    incident=incident,
+    evidence=evidence,
+    hypotheses=[hypothesis],
+    challenges=[],
+    causal_graph=CausalGraph(
+        nodes=[],
+        edges=[],
+    ),
+    root_cause=RootCauseAnalysis(
+        primary_hypothesis_id="H1",
+        primary_hypothesis="Database connection pool exhaustion",
+        confidence=0.87,
+        reasoning=[
+            "Database connections increased from 50 to 495."
+        ],
+        supporting_evidence=[
+            "Database connections increased from 50 to 495."
+        ],
+        contradicting_evidence=[
+            "Database CPU remained normal."
+        ],
+        unresolved_questions=[
+            "Connection pool configuration."
+        ],
+        conclusion=(
             "The evidence suggests database connection "
             "pool exhaustion."
         ),
-        recommended_next_steps=[
-            "Inspect database connection pool configuration.",
-            "Measure connection acquisition latency.",
-        ],
-    )
+    ),
+    summary=(
+        "The evidence suggests database connection "
+        "pool exhaustion."
+    ),
+    recommended_next_steps=[
+        "Inspect database connection pool configuration.",
+        "Measure connection acquisition latency.",
+    ],
+)
 
     assert result.incident.incident_id == "INC-001"
     assert len(result.evidence) == 1
