@@ -1,0 +1,26 @@
+[
+  {
+    "query_id": "RAG-001",
+    "query": "The application cannot obtain database connections and connection usage is very high.",
+    "expected_documents": [
+      "HIST-001",
+      "RUNBOOK-001"
+    ]
+  },
+  {
+    "query_id": "RAG-002",
+    "query": "The database is overloaded and queries are timing out because CPU utilization is extremely high.",
+    "expected_documents": [
+      "HIST-002",
+      "RUNBOOK-002"
+    ]
+  },
+  {
+    "query_id": "RAG-003",
+    "query": "The service started failing shortly after a new application version was deployed.",
+    "expected_documents": [
+      "HIST-003",
+      "RUNBOOK-003"
+    ]
+  }
+]

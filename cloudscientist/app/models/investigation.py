@@ -8,14 +8,25 @@ from app.models.evidence import Evidence
 from app.models.hypothesis import Hypothesis
 from app.models.incident import Incident
 from app.models.root_cause import RootCauseAnalysis
+from app.rag.models import RetrievedDocument
 
 
 class InvestigationResult(BaseModel):
+
     incident: Incident
+
     evidence: List[Evidence]
+
     hypotheses: List[Hypothesis]
+
     challenges: List[HypothesisChallenge]
+
     causal_graph: CausalGraph
+
     root_cause: RootCauseAnalysis
+
+    retrieved_knowledge: List[RetrievedDocument]
+
     summary: str
+
     recommended_next_steps: List[str]

@@ -85,6 +85,7 @@ def test_investigation_result_creation():
             "pool exhaustion."
         ),
     ),
+    retrieved_knowledge=[],
     summary=(
         "The evidence suggests database connection "
         "pool exhaustion."

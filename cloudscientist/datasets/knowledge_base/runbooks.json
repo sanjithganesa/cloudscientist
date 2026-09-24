@@ -1,0 +1,20 @@
+[
+  {
+    "document_id": "RUNBOOK-001",
+    "document_type": "runbook",
+    "title": "Database Connection Pool Exhaustion Investigation",
+    "content": "When database connections increase and applications report connection acquisition failures, inspect the configured connection pool maximum, active connections, idle connections, connection acquisition latency, and application connection lifecycle. Compare the observed connection count with the configured pool limit. Check for connection leaks before increasing pool capacity."
+  },
+  {
+    "document_id": "RUNBOOK-002",
+    "document_type": "runbook",
+    "title": "Database CPU Saturation Investigation",
+    "content": "When database CPU is persistently high, inspect CPU utilization, query latency, query execution statistics, slow queries, connection count, and workload changes. Determine whether a specific query or workload caused the increase. Check whether scaling or query optimization is appropriate."
+  },
+  {
+    "document_id": "RUNBOOK-003",
+    "document_type": "runbook",
+    "title": "Deployment Failure Investigation",
+    "content": "When an incident starts shortly after a deployment, compare the deployment timestamp with the incident start time. Inspect deployment changes, application configuration, logs, health checks, and error rates. Compare the new version with the previous stable version. Consider rollback only after confirming that the deployment is strongly associated with the failure."
+  }
+]

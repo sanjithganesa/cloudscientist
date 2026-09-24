@@ -10,7 +10,7 @@ from app.models.evidence import Evidence
 from app.models.hypothesis import Hypothesis
 from app.models.incident import Incident
 from app.models.investigation import InvestigationResult
-
+from app.rag.service import KnowledgeService
 
 class InvestigatorAgent:
 
@@ -21,6 +21,7 @@ class InvestigatorAgent:
         self.challenger = HypothesisChallenger()
         self.causal_reasoner = CausalReasoner()
         self.root_cause_analyzer = RootCauseAnalyzer()
+        self.knowledge_service = KnowledgeService()
 
     def investigate(
         self,
@@ -35,6 +36,17 @@ class InvestigatorAgent:
         timeline = self.correlator.correlate(
             incident,
             evidence,
+        )
+
+        knowledge_query = (
+            f"{incident.service} "
+            f"{incident.description} "
+            f"{' '.join(incident.symptoms)}"
+        )
+
+        retrieved_knowledge = self.knowledge_service.retrieve(
+            query=knowledge_query,
+            top_k=3,
         )
 
         hypotheses = []
@@ -333,6 +345,7 @@ class InvestigatorAgent:
             challenges=challenges,
             causal_graph=causal_graph,
             root_cause=root_cause,
+            retrieved_knowledge=retrieved_knowledge,
             summary=self._generate_summary(
                 hypotheses
             ),

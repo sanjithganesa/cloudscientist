@@ -1,0 +1,20 @@
+[
+  {
+    "document_id": "ARCH-001",
+    "document_type": "architecture",
+    "title": "CloudScientist Payment Architecture",
+    "content": "The payment API receives requests from clients and communicates with a PostgreSQL database. Database connections are managed through an application connection pool. Elevated connection demand can cause connection acquisition failures when the configured pool capacity is reached."
+  },
+  {
+    "document_id": "ARCH-002",
+    "document_type": "architecture",
+    "title": "CloudScientist Orders Architecture",
+    "content": "The orders API communicates with a PostgreSQL database. Database performance depends on CPU capacity, query efficiency, workload volume, and connection utilization. High database CPU can increase query latency and cause application requests to time out."
+  },
+  {
+    "document_id": "ARCH-003",
+    "document_type": "architecture",
+    "title": "CloudScientist Deployment Architecture",
+    "content": "Application deployments introduce a new application version. Deployment events can change application configuration and runtime behavior. Deployment timestamps should therefore be correlated with application errors, latency changes, and infrastructure metrics during incident investigation."
+  }
+]
