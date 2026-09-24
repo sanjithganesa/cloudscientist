@@ -25,6 +25,7 @@ class MetricsCollector:
 
             evidence.append(
                 Evidence(
+                    evidence_id="E1",
                     source="CloudWatch",
                     timestamp=datetime(
                         2026,
@@ -39,11 +40,13 @@ class MetricsCollector:
                         "Database connections increased "
                         "from 50 to 495."
                     ),
+                    strength="strong",
                 )
             )
 
             evidence.append(
                 Evidence(
+                    evidence_id="E2",
                     source="CloudWatch",
                     timestamp=datetime(
                         2026,
@@ -58,6 +61,7 @@ class MetricsCollector:
                         "Database CPU utilization "
                         "remained at 42%."
                     ),
+                    strength="strong",
                 )
             )
 
@@ -69,6 +73,7 @@ class MetricsCollector:
 
             evidence.append(
                 Evidence(
+                    evidence_id="E1",
                     source="CloudWatch",
                     timestamp=datetime(
                         2026,
@@ -83,11 +88,13 @@ class MetricsCollector:
                         "Database connections increased "
                         "from 50 to 180."
                     ),
+                    strength="moderate",
                 )
             )
 
             evidence.append(
                 Evidence(
+                    evidence_id="E2",
                     source="CloudWatch",
                     timestamp=datetime(
                         2026,
@@ -102,6 +109,7 @@ class MetricsCollector:
                         "Database CPU utilization "
                         "increased to 94%."
                     ),
+                    strength="strong",
                 )
             )
 
@@ -113,6 +121,7 @@ class MetricsCollector:
 
             evidence.append(
                 Evidence(
+                    evidence_id="E1",
                     source="CloudWatch",
                     timestamp=datetime(
                         2026,
@@ -127,11 +136,13 @@ class MetricsCollector:
                         "Database connections remained "
                         "near the normal level of 70."
                     ),
+                    strength="moderate",
                 )
             )
 
             evidence.append(
                 Evidence(
+                    evidence_id="E2",
                     source="CloudWatch",
                     timestamp=datetime(
                         2026,
@@ -146,6 +157,7 @@ class MetricsCollector:
                         "Database CPU utilization "
                         "remained at 45%."
                     ),
+                    strength="strong",
                 )
             )
 
@@ -157,6 +169,7 @@ class MetricsCollector:
 
             evidence.append(
                 Evidence(
+                    evidence_id="E1",
                     source="CloudWatch",
                     timestamp=datetime(
                         2026,
@@ -171,11 +184,13 @@ class MetricsCollector:
                         "Database connections increased "
                         "from 50 to 495."
                     ),
+                    strength="strong",
                 )
             )
 
             evidence.append(
                 Evidence(
+                    evidence_id="E2",
                     source="CloudWatch",
                     timestamp=datetime(
                         2026,
@@ -190,6 +205,7 @@ class MetricsCollector:
                         "Database CPU utilization "
                         "remained at 42%."
                     ),
+                    strength="strong",
                 )
             )
 

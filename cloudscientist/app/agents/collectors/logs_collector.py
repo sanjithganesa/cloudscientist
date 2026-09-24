@@ -17,10 +17,15 @@ class LogsCollector:
 
         scenario = incident.scenario
 
+        # -----------------------------------------
+        # Connection pool exhaustion
+        # -----------------------------------------
+
         if scenario == IncidentScenario.CONNECTION_POOL_EXHAUSTION:
 
             evidence.append(
                 Evidence(
+                    evidence_id="E3",
                     source="CloudWatch Logs",
                     timestamp=datetime(
                         2026,
@@ -35,13 +40,19 @@ class LogsCollector:
                         "Application failed to acquire "
                         "a database connection."
                     ),
+                    strength="strong",
                 )
             )
+
+        # -----------------------------------------
+        # Database CPU saturation
+        # -----------------------------------------
 
         elif scenario == IncidentScenario.DATABASE_CPU_SATURATION:
 
             evidence.append(
                 Evidence(
+                    evidence_id="E3",
                     source="CloudWatch Logs",
                     timestamp=datetime(
                         2026,
@@ -56,13 +67,19 @@ class LogsCollector:
                         "Application requests experienced "
                         "database query timeouts."
                     ),
+                    strength="strong",
                 )
             )
+
+        # -----------------------------------------
+        # Deployment failure
+        # -----------------------------------------
 
         elif scenario == IncidentScenario.DEPLOYMENT_FAILURE:
 
             evidence.append(
                 Evidence(
+                    evidence_id="E3",
                     source="CloudWatch Logs",
                     timestamp=datetime(
                         2026,
@@ -77,13 +94,19 @@ class LogsCollector:
                         "Application reported a configuration "
                         "error after deployment."
                     ),
+                    strength="strong",
                 )
             )
+
+        # -----------------------------------------
+        # Backward compatibility
+        # -----------------------------------------
 
         else:
 
             evidence.append(
                 Evidence(
+                    evidence_id="E3",
                     source="CloudWatch Logs",
                     timestamp=datetime(
                         2026,
@@ -98,6 +121,7 @@ class LogsCollector:
                         "Application failed to acquire "
                         "a database connection."
                     ),
+                    strength="strong",
                 )
             )
 

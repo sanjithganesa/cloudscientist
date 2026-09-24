@@ -1,8 +1,6 @@
 from datetime import datetime
 
-from app.agents.evidence_correlator import (
-    EvidenceCorrelator,
-)
+from app.agents.evidence_correlator import EvidenceCorrelator
 from app.models.evidence import Evidence
 from app.models.incident import Incident
 
@@ -31,6 +29,7 @@ def test_evidence_is_sorted_by_timestamp():
 
     evidence = [
         Evidence(
+            evidence_id="E2",
             source="CloudWatch",
             timestamp=datetime(
                 2026,
@@ -44,6 +43,7 @@ def test_evidence_is_sorted_by_timestamp():
             description="Database CPU.",
         ),
         Evidence(
+            evidence_id="E4",
             source="Deployment System",
             timestamp=datetime(
                 2026,
@@ -69,15 +69,11 @@ def test_evidence_is_sorted_by_timestamp():
 
     assert len(timeline.items) == 2
 
-    assert (
-        timeline.items[0].evidence.metric
-        == "deployment"
-    )
+    assert timeline.items[0].evidence.evidence_id == "E4"
+    assert timeline.items[0].evidence.metric == "deployment"
 
-    assert (
-        timeline.items[1].evidence.metric
-        == "database_cpu"
-    )
+    assert timeline.items[1].evidence.evidence_id == "E2"
+    assert timeline.items[1].evidence.metric == "database_cpu"
 
 
 def test_evidence_phase_before_incident():
@@ -104,6 +100,7 @@ def test_evidence_phase_before_incident():
 
     evidence = [
         Evidence(
+            evidence_id="E4",
             source="Deployment System",
             timestamp=datetime(
                 2026,
@@ -131,10 +128,7 @@ def test_evidence_phase_before_incident():
 
     assert item.phase == "before_incident"
 
-    assert (
-        item.minutes_from_incident_start
-        == -5
-    )
+    assert item.minutes_from_incident_start == -5
 
 
 def test_evidence_phase_during_incident():
@@ -161,6 +155,7 @@ def test_evidence_phase_during_incident():
 
     evidence = [
         Evidence(
+            evidence_id="E1",
             source="CloudWatch",
             timestamp=datetime(
                 2026,
@@ -186,7 +181,4 @@ def test_evidence_phase_during_incident():
 
     assert item.phase == "during_incident"
 
-    assert (
-        item.minutes_from_incident_start
-        == 2
-    )
+    assert item.minutes_from_incident_start == 2

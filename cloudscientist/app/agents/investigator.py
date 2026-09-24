@@ -1,20 +1,27 @@
-from typing import List
+from typing import List, Optional
 
 from app.agents.causal_reasoner import CausalReasoner
 from app.agents.evidence_correlator import EvidenceCorrelator
 from app.agents.hypothesis_challenger import HypothesisChallenger
 from app.agents.hypothesis_scorer import HypothesisScorer
 from app.agents.root_cause_analyzer import RootCauseAnalyzer
+from app.agents.llm_investigator import LLMInvestigator
 
 from app.models.evidence import Evidence
 from app.models.hypothesis import Hypothesis
 from app.models.incident import Incident
 from app.models.investigation import InvestigationResult
+
 from app.rag.service import KnowledgeService
+
 
 class InvestigatorAgent:
 
-    def __init__(self):
+    def __init__(
+        self,
+        llm_investigator: Optional[LLMInvestigator] = None,
+    ):
+        self.llm_investigator = llm_investigator
 
         self.correlator = EvidenceCorrelator()
         self.scorer = HypothesisScorer()
@@ -23,20 +30,141 @@ class InvestigatorAgent:
         self.root_cause_analyzer = RootCauseAnalyzer()
         self.knowledge_service = KnowledgeService()
 
+    # =========================================================
+    # LLM-BASED INVESTIGATION
+    # =========================================================
+
+    def investigate_with_llm(
+        self,
+        incident: Incident,
+        evidence: List[Evidence],
+    ) -> InvestigationResult:
+
+        if self.llm_investigator is None:
+            raise ValueError(
+                "LLMInvestigator is not configured."
+            )
+
+        # -----------------------------------------------------
+        # Retrieve relevant knowledge
+        # -----------------------------------------------------
+
+        knowledge_query = (
+            f"{incident.service} "
+            f"{incident.description} "
+            f"{' '.join(incident.symptoms)}"
+        )
+
+        retrieved_knowledge = self.knowledge_service.retrieve(
+            query=knowledge_query,
+            top_k=3,
+        )
+
+        # -----------------------------------------------------
+        # Generate hypotheses with LLM
+        # -----------------------------------------------------
+
+        hypotheses = self.llm_investigator.investigate(
+            incident=incident,
+            evidence=evidence,
+            retrieved_knowledge=retrieved_knowledge,
+        )
+
+        # -----------------------------------------------------
+        # Score hypotheses
+        # -----------------------------------------------------
+
+        hypotheses = self.scorer.score(
+            hypotheses
+        )
+
+        # -----------------------------------------------------
+        # Challenge hypotheses
+        # -----------------------------------------------------
+
+        challenges = self.challenger.challenge(
+            hypotheses
+        )
+
+        # -----------------------------------------------------
+        # Build causal graph
+        # -----------------------------------------------------
+
+        causal_graph = self.causal_reasoner.reason(
+            incident=incident,
+            evidence=evidence,
+            hypotheses=hypotheses,
+        )
+
+        # -----------------------------------------------------
+        # Analyze root cause
+        # -----------------------------------------------------
+
+        root_cause = self.root_cause_analyzer.analyze(
+            hypotheses=hypotheses,
+            challenges=challenges,
+            causal_graph=causal_graph,
+        )
+
+        # -----------------------------------------------------
+        # Generate summary
+        # -----------------------------------------------------
+
+        summary = (
+            "LLM-assisted investigation completed using "
+            "Amazon Nova 2 Lite, retrieved knowledge, "
+            "evidence scoring, hypothesis challenging, "
+            "and causal reasoning."
+        )
+
+        # -----------------------------------------------------
+        # Generate next steps
+        # -----------------------------------------------------
+
+        recommended_next_steps = list(
+            dict.fromkeys(
+                root_cause.unresolved_questions
+            )
+        )
+
+        # -----------------------------------------------------
+        # Return investigation result
+        # -----------------------------------------------------
+
+        return InvestigationResult(
+            incident=incident,
+            evidence=evidence,
+            hypotheses=hypotheses,
+            challenges=challenges,
+            causal_graph=causal_graph,
+            root_cause=root_cause,
+            retrieved_knowledge=retrieved_knowledge,
+            summary=summary,
+            recommended_next_steps=recommended_next_steps,
+        )
+
+    # =========================================================
+    # DETERMINISTIC INVESTIGATION
+    # =========================================================
+
     def investigate(
         self,
         incident: Incident,
         evidence: List[Evidence],
     ) -> InvestigationResult:
 
-        # -----------------------------------------
+        # -----------------------------------------------------
         # Build evidence timeline
-        # -----------------------------------------
+        # -----------------------------------------------------
 
         timeline = self.correlator.correlate(
             incident,
             evidence,
         )
+
+        # -----------------------------------------------------
+        # Retrieve relevant knowledge
+        # -----------------------------------------------------
 
         knowledge_query = (
             f"{incident.service} "
@@ -51,9 +179,9 @@ class InvestigatorAgent:
 
         hypotheses = []
 
-        # -----------------------------------------
+        # =====================================================
         # H1: Database connection pool exhaustion
-        # -----------------------------------------
+        # =====================================================
 
         db_connection_evidence = [
             item
@@ -87,47 +215,42 @@ class InvestigatorAgent:
             supporting = []
             contradicting = []
 
-            # -----------------------------------------
+            # -------------------------------------------------
             # Connection count
-            # -----------------------------------------
+            # -------------------------------------------------
 
             if (
                 isinstance(connection_value, (int, float))
                 and connection_value >= 400
             ):
-
                 supporting.append(
                     f"Database connections increased to "
                     f"{connection_value}."
                 )
-
             else:
-
                 contradicting.append(
                     f"Database connections were only "
                     f"{connection_value}."
                 )
 
-            # -----------------------------------------
+            # -------------------------------------------------
             # Application connection failure
-            # -----------------------------------------
+            # -------------------------------------------------
 
             if "connection" in error_description.lower():
-
                 supporting.append(
-                    "Application failed to acquire a database connection."
+                    "Application failed to acquire a "
+                    "database connection."
                 )
-
             else:
-
                 contradicting.append(
-                    "Application logs do not indicate a database "
-                    "connection acquisition failure."
+                    "Application logs do not indicate a "
+                    "database connection acquisition failure."
                 )
 
-            # -----------------------------------------
+            # -------------------------------------------------
             # Temporal evidence
-            # -----------------------------------------
+            # -------------------------------------------------
 
             temporal_evidence = [
                 item
@@ -143,10 +266,9 @@ class InvestigatorAgent:
             ]
 
             if temporal_evidence:
-
                 supporting.append(
-                    "Connection-related evidence occurred during "
-                    "the incident."
+                    "Connection-related evidence occurred "
+                    "during the incident."
                 )
 
             hypotheses.append(
@@ -154,9 +276,9 @@ class InvestigatorAgent:
                     hypothesis_id="H1",
                     title="Database connection pool exhaustion",
                     explanation=(
-                        "The database connection pool may have reached "
-                        "its capacity, preventing the application from "
-                        "acquiring connections."
+                        "The database connection pool may have "
+                        "reached its capacity, preventing the "
+                        "application from acquiring connections."
                     ),
                     supporting_evidence=supporting,
                     contradicting_evidence=contradicting,
@@ -167,9 +289,9 @@ class InvestigatorAgent:
                 )
             )
 
-        # -----------------------------------------
+        # =====================================================
         # H2: Database CPU saturation
-        # -----------------------------------------
+        # =====================================================
 
         db_cpu_evidence = [
             item
@@ -191,14 +313,11 @@ class InvestigatorAgent:
             if isinstance(cpu_value, (int, float)):
 
                 if cpu_value >= 80:
-
                     supporting.append(
                         f"Database CPU utilization was "
                         f"{cpu_value}%."
                     )
-
                 else:
-
                     contradicting.append(
                         f"Database CPU utilization was only "
                         f"{cpu_value}%."
@@ -209,9 +328,9 @@ class InvestigatorAgent:
                     hypothesis_id="H2",
                     title="Database CPU saturation",
                     explanation=(
-                        "High database CPU utilization could reduce "
-                        "database responsiveness and contribute to "
-                        "API failures."
+                        "High database CPU utilization could "
+                        "reduce database responsiveness and "
+                        "contribute to API failures."
                     ),
                     supporting_evidence=supporting,
                     contradicting_evidence=contradicting,
@@ -223,9 +342,9 @@ class InvestigatorAgent:
                 )
             )
 
-        # -----------------------------------------
+        # =====================================================
         # H3: Deployment-related failure
-        # -----------------------------------------
+        # =====================================================
 
         deployment_evidence = [
             item
@@ -256,19 +375,17 @@ class InvestigatorAgent:
                     "Deployment did not occur before the incident."
                 )
 
-            # -----------------------------------------
+            # -------------------------------------------------
             # Deployment/application configuration
-            # -----------------------------------------
+            # -------------------------------------------------
 
             deployment_errors = [
                 item
                 for item in timeline.items
                 if (
                     item.evidence.metric == "application_error"
-                    and (
-                        "configuration"
-                        in item.evidence.description.lower()
-                    )
+                    and "configuration"
+                    in item.evidence.description.lower()
                 )
             ]
 
@@ -284,9 +401,9 @@ class InvestigatorAgent:
                     hypothesis_id="H3",
                     title="Recent deployment caused application failure",
                     explanation=(
-                        "A recent deployment may have introduced a "
-                        "configuration or application change that "
-                        "caused the service to fail."
+                        "A recent deployment may have introduced "
+                        "a configuration or application change "
+                        "that caused the service to fail."
                     ),
                     supporting_evidence=supporting,
                     contradicting_evidence=contradicting,
@@ -298,25 +415,25 @@ class InvestigatorAgent:
                 )
             )
 
-        # -----------------------------------------
+        # =====================================================
         # Score hypotheses
-        # -----------------------------------------
+        # =====================================================
 
         hypotheses = self.scorer.score(
             hypotheses
         )
 
-        # -----------------------------------------
+        # =====================================================
         # Challenge hypotheses
-        # -----------------------------------------
+        # =====================================================
 
         challenges = self.challenger.challenge(
             hypotheses
         )
 
-        # -----------------------------------------
+        # =====================================================
         # Build causal graph
-        # -----------------------------------------
+        # =====================================================
 
         causal_graph = self.causal_reasoner.reason(
             incident=incident,
@@ -324,9 +441,9 @@ class InvestigatorAgent:
             hypotheses=hypotheses,
         )
 
-        # -----------------------------------------
+        # =====================================================
         # Analyze root cause
-        # -----------------------------------------
+        # =====================================================
 
         root_cause = self.root_cause_analyzer.analyze(
             hypotheses=hypotheses,
@@ -334,9 +451,9 @@ class InvestigatorAgent:
             causal_graph=causal_graph,
         )
 
-        # -----------------------------------------
+        # =====================================================
         # Build investigation result
-        # -----------------------------------------
+        # =====================================================
 
         return InvestigationResult(
             incident=incident,
@@ -356,9 +473,9 @@ class InvestigatorAgent:
             ),
         )
 
-    # -----------------------------------------
-    # Generate investigation summary
-    # -----------------------------------------
+    # =========================================================
+    # GENERATE INVESTIGATION SUMMARY
+    # =========================================================
 
     def _generate_summary(
         self,
@@ -366,7 +483,6 @@ class InvestigatorAgent:
     ) -> str:
 
         if not hypotheses:
-
             return (
                 "No plausible root-cause "
                 "hypotheses were identified."
@@ -384,9 +500,9 @@ class InvestigatorAgent:
             f"{highest_confidence.confidence:.2f}."
         )
 
-    # -----------------------------------------
-    # Generate recommended next steps
-    # -----------------------------------------
+    # =========================================================
+    # GENERATE RECOMMENDED NEXT STEPS
+    # =========================================================
 
     def _generate_next_steps(
         self,
@@ -398,7 +514,6 @@ class InvestigatorAgent:
         for hypothesis in hypotheses:
 
             for missing in hypothesis.missing_evidence:
-
                 steps.append(missing)
 
-        return steps
+        return list(dict.fromkeys(steps))

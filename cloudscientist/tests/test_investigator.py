@@ -36,6 +36,7 @@ def test_investigator_generates_hypotheses():
 
     evidence = [
         Evidence(
+            evidence_id="E1",
             source="CloudWatch",
             timestamp=datetime(
                 2026,
@@ -52,6 +53,7 @@ def test_investigator_generates_hypotheses():
             ),
         ),
         Evidence(
+            evidence_id="E3",
             source="CloudWatch Logs",
             timestamp=datetime(
                 2026,
@@ -71,6 +73,7 @@ def test_investigator_generates_hypotheses():
             ),
         ),
         Evidence(
+            evidence_id="E2",
             source="CloudWatch",
             timestamp=datetime(
                 2026,
@@ -87,6 +90,7 @@ def test_investigator_generates_hypotheses():
             ),
         ),
         Evidence(
+            evidence_id="E4",
             source="Deployment System",
             timestamp=datetime(
                 2026,
@@ -114,24 +118,13 @@ def test_investigator_generates_hypotheses():
         evidence=evidence,
     )
 
-    #Thesis
+    # Thesis
 
     assert len(result.hypotheses) == 3
 
-    assert (
-        result.hypotheses[0].hypothesis_id
-        == "H1"
-    )
-
-    assert (
-        result.hypotheses[1].hypothesis_id
-        == "H2"
-    )
-
-    assert (
-        result.hypotheses[2].hypothesis_id
-        == "H3"
-    )
+    assert result.hypotheses[0].hypothesis_id == "H1"
+    assert result.hypotheses[1].hypothesis_id == "H2"
+    assert result.hypotheses[2].hypothesis_id == "H3"
 
     # --------------------------------------------------
     # H1
@@ -142,10 +135,7 @@ def test_investigator_generates_hypotheses():
         == "Database connection pool exhaustion"
     )
 
-    assert (
-        result.hypotheses[0].confidence
-        == 0.55
-    )
+    assert result.hypotheses[0].confidence == 0.55
 
     # --------------------------------------------------
     # H2
@@ -156,10 +146,7 @@ def test_investigator_generates_hypotheses():
         == "Database CPU saturation"
     )
 
-    assert (
-        result.hypotheses[1].confidence
-        == 0.0
-    )
+    assert result.hypotheses[1].confidence == 0.0
 
     # --------------------------------------------------
     # H3
@@ -167,23 +154,16 @@ def test_investigator_generates_hypotheses():
 
     assert (
         result.hypotheses[2].title
-        == "Recent deployment caused "
-        "application failure"
+        == "Recent deployment caused application failure"
     )
 
-    assert (
-        result.hypotheses[2].confidence
-        == 0.10
-    )
+    assert result.hypotheses[2].confidence == 0.10
 
-    #Incidents
+    # Incidents
 
-    assert (
-        result.incident.incident_id
-        == "INC-001"
-    )
+    assert result.incident.incident_id == "INC-001"
 
-    #Evidence
+    # Evidence
 
     assert len(result.evidence) == 4
 
@@ -191,17 +171,11 @@ def test_investigator_generates_hypotheses():
     # H3 temporal reasoning
     # --------------------------------------------------
 
-    deployment_hypothesis = (
-        result.hypotheses[2]
-    )
+    deployment_hypothesis = result.hypotheses[2]
 
     assert any(
-        "5 minutes before"
-        in item
-        for item in (
-            deployment_hypothesis
-            .supporting_evidence
-        )
+        "5 minutes before" in item
+        for item in deployment_hypothesis.supporting_evidence
     )
 
     # --------------------------------------------------
@@ -215,8 +189,6 @@ def test_investigator_generates_hypotheses():
         in result.summary
     )
 
-    #next step
-    assert (
-        len(result.recommended_next_steps)
-        > 0
-    )
+    # Next step
+
+    assert len(result.recommended_next_steps) > 0

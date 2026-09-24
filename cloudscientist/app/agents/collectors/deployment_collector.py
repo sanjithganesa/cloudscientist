@@ -25,6 +25,7 @@ class DeploymentCollector:
 
             evidence.append(
                 Evidence(
+                    evidence_id="E4",
                     source="Deployment System",
                     timestamp=datetime(
                         2026,
@@ -42,6 +43,7 @@ class DeploymentCollector:
                         f"Deployment version v42 was released "
                         f"for {incident.service}."
                     ),
+                    strength="weak",
                 )
             )
 
@@ -53,6 +55,7 @@ class DeploymentCollector:
 
             evidence.append(
                 Evidence(
+                    evidence_id="E4",
                     source="Deployment System",
                     timestamp=datetime(
                         2026,
@@ -70,6 +73,7 @@ class DeploymentCollector:
                         f"Deployment version v42 was released "
                         f"for {incident.service}."
                     ),
+                    strength="weak",
                 )
             )
 
