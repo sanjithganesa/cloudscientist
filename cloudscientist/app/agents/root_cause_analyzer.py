@@ -15,6 +15,10 @@ class RootCauseAnalyzer:
         causal_graph: CausalGraph,
     ) -> RootCauseAnalysis:
 
+        # --------------------------------------------------
+        # No hypotheses
+        # --------------------------------------------------
+
         if not hypotheses:
 
             return RootCauseAnalysis(
@@ -35,19 +39,18 @@ class RootCauseAnalyzer:
                 ),
             )
 
-        # -----------------------------------------
-        # Select strongest current hypothesis
-        # -----------------------------------------
+        # --------------------------------------------------
+        # Select strongest hypothesis
+        # --------------------------------------------------
 
         primary = max(
             hypotheses,
-            key=lambda hypothesis:
-            hypothesis.confidence,
+            key=lambda hypothesis: hypothesis.confidence,
         )
 
-        # -----------------------------------------
+        # --------------------------------------------------
         # Find corresponding challenge
-        # -----------------------------------------
+        # --------------------------------------------------
 
         primary_challenge = next(
             (
@@ -59,52 +62,63 @@ class RootCauseAnalyzer:
             None,
         )
 
-        # -----------------------------------------
+        # --------------------------------------------------
         # Build reasoning
-        # -----------------------------------------
+        # --------------------------------------------------
 
         reasoning = []
+
+        # Start with evidence directly referenced
+        # by the primary hypothesis.
 
         reasoning.extend(
             primary.supporting_evidence
         )
 
-        # Add evidence from causal relationships
-        # connected to the primary hypothesis.
+        # --------------------------------------------------
+        # Add causal graph evidence
+        #
+        # The causal graph now uses:
+        #
+        # hypothesis-{hypothesis_id}
+        #
+        # rather than hardcoded H1 nodes.
+        # --------------------------------------------------
+
+        hypothesis_node_id = (
+            f"hypothesis-{primary.hypothesis_id}"
+        )
 
         for edge in causal_graph.edges:
 
             if (
-                primary.hypothesis_id == "H1"
-                and (
-                    edge.source
-                    == "h1-connection-pool"
-                    or edge.target
-                    == "h1-connection-pool"
-                )
+                edge.source == hypothesis_node_id
+                or edge.target == hypothesis_node_id
             ):
-
                 reasoning.extend(
                     edge.evidence
                 )
 
-        # Remove duplicates.
+        # --------------------------------------------------
+        # Remove duplicate evidence references
+        # while preserving order.
+        # --------------------------------------------------
 
         reasoning = list(
             dict.fromkeys(reasoning)
         )
 
-        # -----------------------------------------
+        # --------------------------------------------------
         # Contradicting evidence
-        # -----------------------------------------
+        # --------------------------------------------------
 
         contradicting_evidence = list(
             primary.contradicting_evidence
         )
 
-        # -----------------------------------------
+        # --------------------------------------------------
         # Unresolved questions
-        # -----------------------------------------
+        # --------------------------------------------------
 
         unresolved_questions = list(
             primary.missing_evidence
@@ -122,9 +136,9 @@ class RootCauseAnalyzer:
             )
         )
 
-        # -----------------------------------------
+        # --------------------------------------------------
         # Conclusion
-        # -----------------------------------------
+        # --------------------------------------------------
 
         if primary.confidence >= 0.70:
 
@@ -150,6 +164,10 @@ class RootCauseAnalyzer:
                 f"support for '{primary.title}'. "
                 f"Additional investigation is required."
             )
+
+        # --------------------------------------------------
+        # Return RCA
+        # --------------------------------------------------
 
         return RootCauseAnalysis(
             primary_hypothesis_id=(

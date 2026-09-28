@@ -41,100 +41,48 @@ def test_investigate_endpoint():
     # Incident
     # --------------------------------------------------
 
-    assert (
-        data["incident"]["incident_id"]
-        == "INC-001"
-    )
-
-    assert (
-        data["incident"]["service"]
-        == "payment-api"
-    )
-
-    assert (
-        data["incident"]["severity"]
-        == "HIGH"
-    )
+    assert data["incident"]["incident_id"] == "INC-001"
+    assert data["incident"]["service"] == "payment-api"
+    assert data["incident"]["severity"] == "HIGH"
 
     # --------------------------------------------------
     # Evidence
     # --------------------------------------------------
 
-    # EvidenceAgent generates:
-    # 1. database_connections
-    # 2. database_cpu
-    # 3. application_error
-    # 4. deployment
-
     assert len(data["evidence"]) == 4
 
-    # Database connections
+    # E1 - Database connections
 
-    assert (
-        data["evidence"][0]["source"]
-        == "CloudWatch"
-    )
+    assert data["evidence"][0]["source"] == "CloudWatch"
+    assert data["evidence"][0]["metric"] == "database_connections"
+    assert data["evidence"][0]["value"] == 495
+    assert data["evidence"][0]["evidence_id"] == "E1"
+    assert data["evidence"][0]["strength"] == "strong"
 
-    assert (
-        data["evidence"][0]["metric"]
-        == "database_connections"
-    )
+    # E2 - Database CPU
 
-    assert (
-        data["evidence"][0]["value"]
-        == 495
-    )
+    assert data["evidence"][1]["source"] == "CloudWatch"
+    assert data["evidence"][1]["metric"] == "database_cpu"
+    assert data["evidence"][1]["value"] == 42
+    assert data["evidence"][1]["evidence_id"] == "E2"
+    assert data["evidence"][1]["strength"] == "strong"
 
-    # Database CPU
+    # E3 - Application error
 
-    assert (
-        data["evidence"][1]["source"]
-        == "CloudWatch"
-    )
+    assert data["evidence"][2]["source"] == "CloudWatch Logs"
+    assert data["evidence"][2]["metric"] == "application_error"
+    assert data["evidence"][2]["evidence_id"] == "E3"
+    assert data["evidence"][2]["strength"] == "strong"
 
-    assert (
-        data["evidence"][1]["metric"]
-        == "database_cpu"
-    )
+    # E4 - Deployment
 
-    assert (
-        data["evidence"][1]["value"]
-        == 42
-    )
+    assert data["evidence"][3]["source"] == "Deployment System"
+    assert data["evidence"][3]["metric"] == "deployment"
+    assert data["evidence"][3]["evidence_id"] == "E4"
+    assert data["evidence"][3]["strength"] == "weak"
 
-    # Application error
-
-    assert (
-        data["evidence"][2]["source"]
-        == "CloudWatch Logs"
-    )
-
-    assert (
-        data["evidence"][2]["metric"]
-        == "application_error"
-    )
-
-    # Deployment
-
-    assert (
-        data["evidence"][3]["source"]
-        == "Deployment System"
-    )
-
-    assert (
-        data["evidence"][3]["metric"]
-        == "deployment"
-    )
-
-    assert (
-        data["evidence"][3]["value"]["version"]
-        == "v42"
-    )
-
-    assert (
-        data["evidence"][3]["value"]["service"]
-        == "payment-api"
-    )
+    assert data["evidence"][3]["value"]["version"] == "v42"
+    assert data["evidence"][3]["value"]["service"] == "payment-api"
 
     # --------------------------------------------------
     # Hypotheses
@@ -142,56 +90,74 @@ def test_investigate_endpoint():
 
     assert len(data["hypotheses"]) == 3
 
+    # --------------------------------------------------
     # H1
+    # --------------------------------------------------
 
-    assert (
-        data["hypotheses"][0]["hypothesis_id"]
-        == "H1"
-    )
+    h1 = data["hypotheses"][0]
 
-    assert (
-        data["hypotheses"][0]["title"]
-        == "Database connection pool exhaustion"
-    )
+    assert h1["hypothesis_id"] == "H1"
+    assert h1["title"] == "Database connection pool exhaustion"
 
-    assert (
-        data["hypotheses"][0]["confidence"]
-        == 0.55
-    )
+    # E1 strong support = +0.35
+    # E3 strong support = +0.35
+    # Missing evidence = -0.05
+    # Final = 0.65
 
+    assert h1["confidence"] == 0.65
+
+    assert h1["supporting_evidence"] == [
+        "E1",
+        "E3",
+    ]
+
+    assert h1["contradicting_evidence"] == []
+
+    # --------------------------------------------------
     # H2
+    # --------------------------------------------------
 
-    assert (
-        data["hypotheses"][1]["hypothesis_id"]
-        == "H2"
-    )
+    h2 = data["hypotheses"][1]
 
-    assert (
-        data["hypotheses"][1]["title"]
-        == "Database CPU saturation"
-    )
+    assert h2["hypothesis_id"] == "H2"
+    assert h2["title"] == "Database CPU saturation"
 
-    assert (
-        data["hypotheses"][1]["confidence"]
-        == 0.0
-    )
+    # E2 strong contradiction = -0.35
+    # Missing evidence = -0.05
+    # Clamped to 0.
 
+    assert h2["confidence"] == 0.0
+
+    assert h2["supporting_evidence"] == []
+
+    assert h2["contradicting_evidence"] == [
+        "E2",
+    ]
+
+    # --------------------------------------------------
     # H3
+    # --------------------------------------------------
+
+    h3 = data["hypotheses"][2]
+
+    assert h3["hypothesis_id"] == "H3"
 
     assert (
-        data["hypotheses"][2]["hypothesis_id"]
-        == "H3"
-    )
-
-    assert (
-        data["hypotheses"][2]["title"]
+        h3["title"]
         == "Recent deployment caused application failure"
     )
 
-    assert (
-        data["hypotheses"][2]["confidence"]
-        == 0.10
-    )
+    # E4 weak support = +0.10
+    # Two missing evidence items = -0.10
+    # Final = 0.00
+
+    assert h3["confidence"] == 0.0
+
+    assert h3["supporting_evidence"] == [
+        "E4",
+    ]
+
+    assert h3["contradicting_evidence"] == []
 
     # --------------------------------------------------
     # Challenges
@@ -199,66 +165,36 @@ def test_investigate_endpoint():
 
     assert len(data["challenges"]) == 3
 
-    # H1 Challenge
+    # The challenger is now generic.
+    # Do not test H1/H2/H3-specific wording.
 
-    assert (
-        data["challenges"][0]["hypothesis_id"]
-        == "H1"
-    )
+    challenge_ids = {
+        challenge["hypothesis_id"]
+        for challenge in data["challenges"]
+    }
 
-    assert (
-        "does not yet prove"
-        in data["challenges"][0]["challenge"]
-    )
+    assert challenge_ids == {
+        "H1",
+        "H2",
+        "H3",
+    }
 
-    assert (
-        len(
-            data["challenges"][0]["weaknesses"]
+    for challenge in data["challenges"]:
+
+        assert challenge["challenge"] != ""
+
+        assert len(
+            challenge["weaknesses"]
+        ) > 0
+
+        assert len(
+            challenge["alternative_explanations"]
+        ) > 0
+
+        assert isinstance(
+            challenge["required_evidence"],
+            list,
         )
-        > 0
-    )
-
-    assert (
-        len(
-            data["challenges"][0][
-                "alternative_explanations"
-            ]
-        )
-        > 0
-    )
-
-    assert (
-        len(
-            data["challenges"][0][
-                "required_evidence"
-            ]
-        )
-        > 0
-    )
-
-    # H2 Challenge
-
-    assert (
-        data["challenges"][1]["hypothesis_id"]
-        == "H2"
-    )
-
-    assert (
-        "contradicts CPU saturation"
-        in data["challenges"][1]["challenge"]
-    )
-
-    # H3 Challenge
-
-    assert (
-        data["challenges"][2]["hypothesis_id"]
-        == "H3"
-    )
-
-    assert (
-        "does not establish"
-        in data["challenges"][2]["challenge"]
-    )
 
     # --------------------------------------------------
     # Causal Graph
@@ -268,7 +204,9 @@ def test_investigate_endpoint():
 
     causal_graph = data["causal_graph"]
 
+    # --------------------------------------------------
     # Nodes
+    # --------------------------------------------------
 
     assert len(causal_graph["nodes"]) >= 6
 
@@ -279,26 +217,21 @@ def test_investigate_endpoint():
 
     assert "deployment-v42" in node_ids
 
-    assert (
-        "database-connections"
-        in node_ids
-    )
+    assert "database-connections" in node_ids
 
-    assert (
-        "connection-failure"
-        in node_ids
-    )
+    assert "connection-failure" in node_ids
 
     assert "http-500" in node_ids
 
     assert "api-latency" in node_ids
 
-    assert (
-        "h1-connection-pool"
-        in node_ids
-    )
+    # Generic hypothesis node
 
+    assert "hypothesis-H1" in node_ids
+
+    # --------------------------------------------------
     # Edges
+    # --------------------------------------------------
 
     assert len(causal_graph["edges"]) >= 4
 
@@ -317,11 +250,11 @@ def test_investigate_endpoint():
 
     assert (
         "database-connections",
-        "h1-connection-pool",
+        "hypothesis-H1",
     ) in edge_pairs
 
     assert (
-        "h1-connection-pool",
+        "hypothesis-H1",
         "connection-failure",
     ) in edge_pairs
 
@@ -331,8 +264,88 @@ def test_investigate_endpoint():
     ) in edge_pairs
 
     # --------------------------------------------------
+    # Causal evidence IDs
+    # --------------------------------------------------
+
+    deployment_edge = next(
+        edge
+        for edge in causal_graph["edges"]
+        if (
+            edge["source"] == "deployment-v42"
+            and edge["target"]
+            == "database-connections"
+        )
+    )
+
+    assert deployment_edge["evidence"] == [
+        "E4",
+        "E1",
+    ]
+
+    connection_edge = next(
+        edge
+        for edge in causal_graph["edges"]
+        if (
+            edge["source"]
+            == "database-connections"
+            and edge["target"]
+            == "hypothesis-H1"
+        )
+    )
+
+    assert connection_edge["evidence"] == [
+        "E1",
+    ]
+
+    failure_edge = next(
+        edge
+        for edge in causal_graph["edges"]
+        if (
+            edge["source"]
+            == "hypothesis-H1"
+            and edge["target"]
+            == "connection-failure"
+        )
+    )
+
+    assert failure_edge["evidence"] == [
+        "E3",
+    ]
+
+    # --------------------------------------------------
+    # Evidence-reference integrity
+    # --------------------------------------------------
+
+    valid_evidence_ids = {
+        item["evidence_id"]
+        for item in data["evidence"]
+    }
+
+    # Every hypothesis evidence reference must exist.
+
+    for hypothesis in data["hypotheses"]:
+
+        for evidence_id in hypothesis["supporting_evidence"]:
+
+            assert evidence_id in valid_evidence_ids
+
+        for evidence_id in hypothesis["contradicting_evidence"]:
+
+            assert evidence_id in valid_evidence_ids
+
+    # Every causal edge evidence reference must exist.
+
+    for edge in causal_graph["edges"]:
+
+        for evidence_id in edge["evidence"]:
+
+            assert evidence_id in valid_evidence_ids
+
+    # --------------------------------------------------
     # Summary
     # --------------------------------------------------
+
+    assert data["summary"] != ""
 
     assert (
         "Database connection pool exhaustion"
@@ -344,8 +357,6 @@ def test_investigate_endpoint():
     # --------------------------------------------------
 
     assert (
-        len(
-            data["recommended_next_steps"]
-        )
+        len(data["recommended_next_steps"])
         > 0
     )

@@ -4,62 +4,50 @@ from app.agents.hypothesis_challenger import (
 from app.models.hypothesis import Hypothesis
 
 
-def test_challenger_generates_challenges():
+def test_challenger_handles_arbitrary_hypotheses():
 
     hypotheses = [
         Hypothesis(
-            hypothesis_id="H1",
-            title="Database connection pool exhaustion",
+            hypothesis_id="HX-101",
+            title="Database connection leak",
             explanation=(
-                "Database connection pool "
-                "may have reached capacity."
+                "A connection leak may have gradually "
+                "consumed the available database connections."
             ),
-            supporting_evidence=[
-                "Database connections increased.",
-                "Connection acquisition failed.",
-            ],
+            supporting_evidence=["E1"],
             contradicting_evidence=[],
             missing_evidence=[
-                "Configured connection pool size",
+                "Connection lifecycle metrics"
             ],
-            confidence=0.55,
+            confidence=0.60,
         ),
         Hypothesis(
-            hypothesis_id="H2",
-            title="Database CPU saturation",
+            hypothesis_id="HX-202",
+            title="Database lock contention",
             explanation=(
-                "High database CPU may have "
-                "caused database problems."
+                "Long-running locks may have prevented "
+                "queries from completing normally."
+            ),
+            supporting_evidence=["E2"],
+            contradicting_evidence=["E3"],
+            missing_evidence=[
+                "Database lock wait metrics"
+            ],
+            confidence=0.40,
+        ),
+        Hypothesis(
+            hypothesis_id="HX-303",
+            title="Downstream service timeout",
+            explanation=(
+                "A downstream dependency may have "
+                "caused requests to remain pending."
             ),
             supporting_evidence=[],
-            contradicting_evidence=[
-                "Database CPU remained at 42%.",
-            ],
-            missing_evidence=[
-                "Longer CPU history",
-            ],
-            confidence=0.0,
-        ),
-        Hypothesis(
-            hypothesis_id="H3",
-            title=(
-                "Recent deployment caused "
-                "application failure"
-            ),
-            explanation=(
-                "Deployment v42 may have "
-                "introduced a failure."
-            ),
-            supporting_evidence=[
-                "Deployment occurred 5 minutes "
-                "before the incident."
-            ],
             contradicting_evidence=[],
             missing_evidence=[
-                "Changes introduced by v42",
-                "Comparison with v41",
+                "Downstream request latency"
             ],
-            confidence=0.10,
+            confidence=0.20,
         ),
     ]
 
@@ -71,116 +59,88 @@ def test_challenger_generates_challenges():
 
     assert len(challenges) == 3
 
-
-def test_h1_is_challenged():
-
-    hypothesis = Hypothesis(
-        hypothesis_id="H1",
-        title="Database connection pool exhaustion",
-        explanation="Test.",
-        supporting_evidence=[
-            "Connections increased."
-        ],
-        contradicting_evidence=[],
-        missing_evidence=[
-            "Pool size"
-        ],
-        confidence=0.55,
-    )
-
-    challenger = HypothesisChallenger()
-
-    result = challenger.challenge(
-        [hypothesis]
-    )
-
-    challenge = result[0]
-
-    assert challenge.hypothesis_id == "H1"
+    # --------------------------------------------------
+    # First hypothesis
+    # --------------------------------------------------
 
     assert (
-        "does not yet prove"
-        in challenge.challenge
+        challenges[0].hypothesis_id
+        == "HX-101"
     )
 
     assert len(
-        challenge.weaknesses
+        challenges[0].weaknesses
     ) > 0
 
     assert len(
-        challenge.alternative_explanations
+        challenges[0].alternative_explanations
     ) > 0
 
-    assert len(
-        challenge.required_evidence
-    ) > 0
-
-
-def test_h2_is_challenged_by_low_cpu():
-
-    hypothesis = Hypothesis(
-        hypothesis_id="H2",
-        title="Database CPU saturation",
-        explanation="Test.",
-        supporting_evidence=[],
-        contradicting_evidence=[
-            "Database CPU remained at 42%."
-        ],
-        missing_evidence=[],
-        confidence=0.0,
+    assert (
+        "Connection lifecycle metrics"
+        in challenges[0].required_evidence
     )
 
-    challenger = HypothesisChallenger()
-
-    result = challenger.challenge(
-        [hypothesis]
-    )
-
-    challenge = result[0]
-
-    assert challenge.hypothesis_id == "H2"
+    # --------------------------------------------------
+    # Second hypothesis
+    # --------------------------------------------------
 
     assert (
-        "contradicts CPU saturation"
-        in challenge.challenge
-    )
-
-
-def test_h3_challenges_correlation_vs_causation():
-
-    hypothesis = Hypothesis(
-        hypothesis_id="H3",
-        title=(
-            "Recent deployment caused "
-            "application failure"
-        ),
-        explanation="Test.",
-        supporting_evidence=[
-            "Deployment occurred 5 minutes before "
-            "the incident."
-        ],
-        contradicting_evidence=[],
-        missing_evidence=[
-            "Changes introduced by v42"
-        ],
-        confidence=0.10,
-    )
-
-    challenger = HypothesisChallenger()
-
-    result = challenger.challenge(
-        [hypothesis]
-    )
-
-    challenge = result[0]
-
-    assert challenge.hypothesis_id == "H3"
-
-    assert (
-        "does not establish"
-        in challenge.challenge
+        challenges[1].hypothesis_id
+        == "HX-202"
     )
 
     assert len(
-        challenge.required_evidence
-    ) == 2
+        challenges[1].weaknesses
+    ) > 0
+
+    assert (
+        "Database lock wait metrics"
+        in challenges[1].required_evidence
+    )
+
+    # --------------------------------------------------
+    # Third hypothesis
+    # --------------------------------------------------
+
+    assert (
+        challenges[2].hypothesis_id
+        == "HX-303"
+    )
+
+    assert len(
+        challenges[2].weaknesses
+    ) > 0
+
+    assert (
+        "Downstream request latency"
+        in challenges[2].required_evidence
+    )
+
+
+def test_challenger_preserves_hypothesis_ids():
+
+    hypotheses = [
+        Hypothesis(
+            hypothesis_id="CUSTOM-1",
+            title="Custom hypothesis",
+            explanation="A custom explanation.",
+            supporting_evidence=["E1"],
+            contradicting_evidence=[],
+            missing_evidence=[],
+            confidence=0.50,
+        )
+    ]
+
+    challenger = HypothesisChallenger()
+
+    challenges = challenger.challenge(
+        hypotheses
+    )
+
+    assert len(challenges) == 1
+
+    assert (
+        challenges[0].hypothesis_id
+        == "CUSTOM-1"
+    )

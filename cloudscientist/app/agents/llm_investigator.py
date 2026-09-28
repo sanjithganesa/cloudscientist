@@ -10,9 +10,9 @@ from app.rag.models import RetrievedDocument
 
 class LLMInvestigator:
 
-    # Used as a documentation/prompt contract.
-    # Nova 2 Lite does not currently enforce this schema
-    # through Bedrock outputConfig.
+    # Documentation / prompt contract.
+    # Nova 2 Lite does not currently enforce this schema through
+    # Bedrock outputConfig, so the response is validated locally.
     HYPOTHESIS_SCHEMA: Dict[str, Any] = {
         "type": "object",
         "properties": {
@@ -129,35 +129,200 @@ information provided below.
 IMPORTANT RULES:
 
 1. Do not assume a root cause.
+
 2. Do not use hidden ground-truth labels.
+
 3. Generate exactly 3 competing hypotheses.
+
 4. Base every hypothesis on the provided evidence.
+
 5. Clearly distinguish:
    - supporting evidence
    - contradicting evidence
    - missing evidence
+
 6. Retrieved knowledge is contextual information, not proof.
+
 7. Do not invent metrics, logs, deployments, timestamps,
    configuration values, or other facts.
+
 8. If evidence is insufficient, put the required information
    in missing_evidence.
+
 9. Do not assign confidence scores.
+
 10. Return ONLY valid JSON.
+
 11. Do NOT wrap the JSON in markdown code fences.
+
 12. Do NOT include explanations before or after the JSON.
 
-EVIDENCE REFERENCE RULES:
 
-13. Every supporting_evidence entry MUST be an evidence ID.
-14. Every contradicting_evidence entry MUST be an evidence ID.
-15. Use ONLY evidence IDs provided in the OBSERVED EVIDENCE section.
-16. Do NOT copy evidence descriptions into these fields.
-17. Do NOT invent evidence IDs.
-18. Example:
-    "supporting_evidence": ["E1", "E3"]
-19. missing_evidence contains descriptions of evidence that
-    is required but was not observed. Do NOT use evidence IDs
-    for missing_evidence.
+EVIDENCE CLASSIFICATION RULES
+
+13. Supporting evidence means an OBSERVED evidence item that
+    directly supports the mechanism described by the hypothesis.
+
+14. Contradicting evidence means an OBSERVED evidence item that
+    directly conflicts with the mechanism described by the
+    hypothesis.
+
+15. Missing evidence means information that would be useful to
+    confirm, reject, or distinguish the hypothesis but was NOT
+    observed.
+
+16. An evidence item does NOT need to appear in every hypothesis.
+
+17. An evidence item is allowed to appear in NEITHER
+    supporting_evidence NOR contradicting_evidence.
+
+18. Do NOT force every observed evidence item into a hypothesis.
+
+19. Lack of supporting evidence is NOT contradiction.
+
+20. An unrelated evidence item is NOT contradiction.
+
+21. A neutral evidence item is NOT contradiction.
+
+22. A normal metric is NOT contradiction unless the hypothesis
+    specifically requires that metric to be abnormal.
+
+23. Evidence supporting another hypothesis is NOT contradiction.
+
+24. An absent expected signal is NOT contradiction.
+
+25. Only classify an evidence item as contradictory when the
+    OBSERVED value, event, or log directly conflicts with the
+    proposed mechanism.
+
+26. If an evidence item does not directly support or directly
+    contradict the hypothesis, leave that evidence ID out of
+    BOTH lists.
+
+27. If useful information was not observed, describe it in
+    missing_evidence.
+
+28. Different failure mechanisms can occur independently.
+
+
+IMPORTANT EXAMPLE 1
+
+Observed evidence:
+
+E1 = database connections = 495
+E2 = database CPU = 42
+E3 = application error = unable to acquire DB connection
+
+Hypothesis:
+
+Database connection pool exhaustion
+
+Correct classification:
+
+supporting_evidence = ["E1", "E3"]
+contradicting_evidence = []
+missing_evidence = [
+    "database connection pool configuration limits"
+]
+
+E2 MUST NOT be classified as contradictory.
+
+Database CPU of 42% does not directly conflict with
+database connection pool exhaustion.
+
+E2 should be completely omitted from both lists.
+
+
+IMPORTANT EXAMPLE 2
+
+Observed evidence:
+
+E1 = database connections = 180
+E2 = database CPU = 94
+E3 = application error = database query timeout
+
+Hypothesis:
+
+Database CPU saturation
+
+Correct classification:
+
+supporting_evidence = ["E2", "E3"]
+contradicting_evidence = []
+
+E1 should only be included if the observed value directly
+supports the proposed CPU saturation mechanism.
+
+Otherwise leave E1 out of both lists.
+
+
+IMPORTANT EXAMPLE 3
+
+Observed evidence:
+
+E3 = application configuration error
+E4 = deployment version v42 immediately before incident
+
+Hypothesis:
+
+Application configuration error caused by deployment
+
+Correct classification:
+
+supporting_evidence = ["E3", "E4"]
+contradicting_evidence = []
+
+However, deployment timing alone does NOT prove causation.
+
+Missing evidence should identify information such as:
+
+- configuration differences between versions
+- deployment change details
+- evidence linking the configuration change to the error
+
+
+IMPORTANT EXAMPLE 4
+
+Observed evidence:
+
+E1 = database connections = 495
+E2 = database CPU = 42
+E3 = unable to acquire DB connection
+E4 = deployment v42
+
+Hypothesis:
+
+Database CPU saturation
+
+Correct classification:
+
+supporting_evidence = []
+contradicting_evidence = []
+
+if there is no direct observed evidence showing that
+the CPU level is insufficient for the hypothesis.
+
+Do NOT use E1 or E3 as contradictions merely because
+they support a different explanation.
+
+
+EVIDENCE REFERENCE RULES
+
+29. Every supporting_evidence entry MUST be an evidence ID.
+
+30. Every contradicting_evidence entry MUST be an evidence ID.
+
+31. Use ONLY evidence IDs provided in OBSERVED EVIDENCE.
+
+32. Do NOT copy evidence descriptions into these fields.
+
+33. Do NOT invent evidence IDs.
+
+34. missing_evidence contains descriptions of evidence that
+    is required but was not observed.
+
+35. Do NOT use evidence IDs for missing_evidence.
+
 
 INCIDENT
 
@@ -175,15 +340,18 @@ Affected services:
 Description:
 {incident.description}
 
+
 OBSERVED EVIDENCE
 
 {evidence_text}
+
 
 RETRIEVED KNOWLEDGE
 
 {knowledge_text}
 
-RETURN EXACTLY THIS JSON STRUCTURE:
+
+RETURN EXACTLY THIS JSON STRUCTURE
 
 {{
   "hypotheses": [
@@ -191,16 +359,9 @@ RETURN EXACTLY THIS JSON STRUCTURE:
       "hypothesis_id": "H1",
       "title": "short hypothesis title",
       "explanation": "evidence-based explanation",
-      "supporting_evidence": [
-        "E1",
-        "E3"
-      ],
-      "contradicting_evidence": [
-        "E2"
-      ],
-      "missing_evidence": [
-        "evidence required to confirm or reject"
-      ]
+      "supporting_evidence": [],
+      "contradicting_evidence": [],
+      "missing_evidence": []
     }},
     {{
       "hypothesis_id": "H2",
@@ -221,6 +382,26 @@ RETURN EXACTLY THIS JSON STRUCTURE:
   ]
 }}
 
+
+FINAL INTERNAL VERIFICATION
+
+Before returning JSON, verify all of the following:
+
+- Exactly 3 hypotheses exist.
+- Every supporting evidence ID exists.
+- Every contradicting evidence ID exists.
+- No evidence ID appears in both supporting and contradicting
+  evidence for the same hypothesis.
+- Neutral evidence is not marked contradictory.
+- Merely non-supporting evidence is not marked contradictory.
+- Evidence supporting another hypothesis is not automatically
+  contradictory.
+- Evidence can legitimately appear in neither list.
+- Missing evidence contains descriptions, not evidence IDs.
+- No confidence field is included.
+- No hidden ground-truth information was used.
+- Only observed evidence was used as factual evidence.
+
 Now return ONLY the JSON object.
 """
 
@@ -236,11 +417,6 @@ Now return ONLY the JSON object.
             evidence=evidence,
             retrieved_knowledge=retrieved_knowledge,
         )
-
-        # Nova 2 Lite does not currently use Bedrock
-        # outputConfig structured outputs here.
-        # JSON structure is enforced through the prompt
-        # and validated locally below.
 
         response_data = self.llm.generate(
             prompt=prompt,
@@ -300,7 +476,7 @@ Now return ONLY the JSON object.
             )
 
         # ---------------------------------------------------------
-        # Validate evidence IDs returned by the LLM.
+        # Valid evidence IDs
         # ---------------------------------------------------------
 
         valid_evidence_ids = {
@@ -309,6 +485,10 @@ Now return ONLY the JSON object.
         }
 
         hypotheses: List[Hypothesis] = []
+
+        # ---------------------------------------------------------
+        # Validate every generated hypothesis
+        # ---------------------------------------------------------
 
         for index, item in enumerate(
             hypotheses_data,
@@ -341,6 +521,37 @@ Now return ONLY the JSON object.
                     f"{missing_fields}"
                 )
 
+            # -----------------------------------------------------
+            # Validate field types
+            # -----------------------------------------------------
+
+            if not isinstance(
+                item["hypothesis_id"],
+                str,
+            ):
+                raise ValueError(
+                    f"Hypothesis {index} hypothesis_id "
+                    "must be a string."
+                )
+
+            if not isinstance(
+                item["title"],
+                str,
+            ):
+                raise ValueError(
+                    f"Hypothesis {index} title "
+                    "must be a string."
+                )
+
+            if not isinstance(
+                item["explanation"],
+                str,
+            ):
+                raise ValueError(
+                    f"Hypothesis {index} explanation "
+                    "must be a string."
+                )
+
             if not isinstance(
                 item["supporting_evidence"],
                 list,
@@ -369,12 +580,29 @@ Now return ONLY the JSON object.
                 )
 
             # -----------------------------------------------------
-            # Validate supporting evidence IDs.
+            # Convert evidence references to strings
             # -----------------------------------------------------
 
-            for evidence_id in item["supporting_evidence"]:
+            supporting_evidence = [
+                str(value)
+                for value in item["supporting_evidence"]
+            ]
 
-                evidence_id = str(evidence_id)
+            contradicting_evidence = [
+                str(value)
+                for value in item["contradicting_evidence"]
+            ]
+
+            missing_evidence = [
+                str(value)
+                for value in item["missing_evidence"]
+            ]
+
+            # -----------------------------------------------------
+            # Validate evidence IDs
+            # -----------------------------------------------------
+
+            for evidence_id in supporting_evidence:
 
                 if evidence_id not in valid_evidence_ids:
                     raise ValueError(
@@ -382,19 +610,58 @@ Now return ONLY the JSON object.
                         f"supporting evidence ID: {evidence_id}"
                     )
 
-            # -----------------------------------------------------
-            # Validate contradicting evidence IDs.
-            # -----------------------------------------------------
-
-            for evidence_id in item["contradicting_evidence"]:
-
-                evidence_id = str(evidence_id)
+            for evidence_id in contradicting_evidence:
 
                 if evidence_id not in valid_evidence_ids:
                     raise ValueError(
                         f"Hypothesis {index} contains unknown "
                         f"contradicting evidence ID: {evidence_id}"
                     )
+
+            # -----------------------------------------------------
+            # IMPORTANT:
+            # An evidence item cannot simultaneously support
+            # and contradict the same hypothesis.
+            # -----------------------------------------------------
+
+            supporting_set = set(supporting_evidence)
+            contradicting_set = set(contradicting_evidence)
+
+            overlap = supporting_set & contradicting_set
+
+            if overlap:
+                raise ValueError(
+                    f"Hypothesis {index} contains evidence IDs "
+                    f"in BOTH supporting and contradicting evidence: "
+                    f"{sorted(overlap)}"
+                )
+
+            # -----------------------------------------------------
+            # Duplicate evidence IDs are also invalid.
+            # -----------------------------------------------------
+
+            if len(supporting_evidence) != len(
+                set(supporting_evidence)
+            ):
+                raise ValueError(
+                    f"Hypothesis {index} contains duplicate "
+                    "supporting evidence IDs."
+                )
+
+            if len(contradicting_evidence) != len(
+                set(contradicting_evidence)
+            ):
+                raise ValueError(
+                    f"Hypothesis {index} contains duplicate "
+                    "contradicting evidence IDs."
+                )
+
+            # -----------------------------------------------------
+            # Build validated Hypothesis.
+            #
+            # Confidence is deliberately calculated later by
+            # HypothesisScorer.
+            # -----------------------------------------------------
 
             hypotheses.append(
                 Hypothesis(
@@ -407,26 +674,9 @@ Now return ONLY the JSON object.
                     explanation=str(
                         item["explanation"]
                     ),
-                    supporting_evidence=[
-                        str(value)
-                        for value in item[
-                            "supporting_evidence"
-                        ]
-                    ],
-                    contradicting_evidence=[
-                        str(value)
-                        for value in item[
-                            "contradicting_evidence"
-                        ]
-                    ],
-                    missing_evidence=[
-                        str(value)
-                        for value in item[
-                            "missing_evidence"
-                        ]
-                    ],
-                    # Confidence is deliberately calculated
-                    # later by HypothesisScorer.
+                    supporting_evidence=supporting_evidence,
+                    contradicting_evidence=contradicting_evidence,
+                    missing_evidence=missing_evidence,
                     confidence=0.0,
                 )
             )

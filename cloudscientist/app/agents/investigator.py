@@ -71,11 +71,12 @@ class InvestigatorAgent:
         )
 
         # -----------------------------------------------------
-        # Score hypotheses
+        # Score hypotheses using evidence strength
         # -----------------------------------------------------
 
         hypotheses = self.scorer.score(
-            hypotheses
+            hypotheses=hypotheses,
+            evidence=evidence,
         )
 
         # -----------------------------------------------------
@@ -113,8 +114,8 @@ class InvestigatorAgent:
         summary = (
             "LLM-assisted investigation completed using "
             "Amazon Nova 2 Lite, retrieved knowledge, "
-            "evidence scoring, hypothesis challenging, "
-            "and causal reasoning."
+            "evidence-strength-aware scoring, "
+            "hypothesis challenging, and causal reasoning."
         )
 
         # -----------------------------------------------------
@@ -215,6 +216,14 @@ class InvestigatorAgent:
             supporting = []
             contradicting = []
 
+            connection_evidence = (
+                db_connection_evidence[0].evidence
+            )
+
+            error_evidence = (
+                connection_error_evidence[0].evidence
+            )
+
             # -------------------------------------------------
             # Connection count
             # -------------------------------------------------
@@ -224,13 +233,11 @@ class InvestigatorAgent:
                 and connection_value >= 400
             ):
                 supporting.append(
-                    f"Database connections increased to "
-                    f"{connection_value}."
+                    connection_evidence.evidence_id
                 )
             else:
                 contradicting.append(
-                    f"Database connections were only "
-                    f"{connection_value}."
+                    connection_evidence.evidence_id
                 )
 
             # -------------------------------------------------
@@ -239,37 +246,20 @@ class InvestigatorAgent:
 
             if "connection" in error_description.lower():
                 supporting.append(
-                    "Application failed to acquire a "
-                    "database connection."
+                    error_evidence.evidence_id
                 )
             else:
                 contradicting.append(
-                    "Application logs do not indicate a "
-                    "database connection acquisition failure."
+                    error_evidence.evidence_id
                 )
 
             # -------------------------------------------------
             # Temporal evidence
             # -------------------------------------------------
 
-            temporal_evidence = [
-                item
-                for item in timeline.items
-                if (
-                    item.phase == "during_incident"
-                    and item.evidence.metric
-                    in [
-                        "database_connections",
-                        "application_error",
-                    ]
-                )
-            ]
-
-            if temporal_evidence:
-                supporting.append(
-                    "Connection-related evidence occurred "
-                    "during the incident."
-                )
+            # Temporal information is already represented by
+            # the evidence timeline. Do not add the same
+            # evidence a second time to the hypothesis.
 
             hypotheses.append(
                 Hypothesis(
@@ -301,11 +291,11 @@ class InvestigatorAgent:
 
         if db_cpu_evidence:
 
-            cpu_value = (
-                db_cpu_evidence[0]
-                .evidence
-                .value
+            cpu_evidence = (
+                db_cpu_evidence[0].evidence
             )
+
+            cpu_value = cpu_evidence.value
 
             supporting = []
             contradicting = []
@@ -314,13 +304,11 @@ class InvestigatorAgent:
 
                 if cpu_value >= 80:
                     supporting.append(
-                        f"Database CPU utilization was "
-                        f"{cpu_value}%."
+                        cpu_evidence.evidence_id
                     )
                 else:
                     contradicting.append(
-                        f"Database CPU utilization was only "
-                        f"{cpu_value}%."
+                        cpu_evidence.evidence_id
                     )
 
             hypotheses.append(
@@ -359,20 +347,20 @@ class InvestigatorAgent:
             supporting = []
             contradicting = []
 
+            # -------------------------------------------------
+            # Deployment timing
+            # -------------------------------------------------
+
             if deployment.phase == "before_incident":
 
                 supporting.append(
-                    (
-                        f"Deployment occurred "
-                        f"{abs(deployment.minutes_from_incident_start):.0f} "
-                        f"minutes before the incident."
-                    )
+                    deployment.evidence.evidence_id
                 )
 
             else:
 
                 contradicting.append(
-                    "Deployment did not occur before the incident."
+                    deployment.evidence.evidence_id
                 )
 
             # -------------------------------------------------
@@ -392,8 +380,9 @@ class InvestigatorAgent:
             if deployment_errors:
 
                 supporting.append(
-                    "Application logs reported a configuration "
-                    "error associated with the deployment."
+                    deployment_errors[0]
+                    .evidence
+                    .evidence_id
                 )
 
             hypotheses.append(
@@ -420,7 +409,8 @@ class InvestigatorAgent:
         # =====================================================
 
         hypotheses = self.scorer.score(
-            hypotheses
+            hypotheses=hypotheses,
+            evidence=evidence,
         )
 
         # =====================================================

@@ -1,7 +1,7 @@
 from typing import List
 
-from app.models.challenge import HypothesisChallenge
 from app.models.hypothesis import Hypothesis
+from app.models.challenge import HypothesisChallenge
 
 
 class HypothesisChallenger:
@@ -16,144 +16,132 @@ class HypothesisChallenger:
         for hypothesis in hypotheses:
 
             weaknesses = []
-
             alternative_explanations = []
-
             required_evidence = []
 
-            # -----------------------------------------
-            # H1
-            # -----------------------------------------
+            # --------------------------------------------------
+            # 1. Supporting evidence
+            # --------------------------------------------------
 
-            if hypothesis.hypothesis_id == "H1":
-
-                weaknesses.append(
-                    (
-                        "High database connections do not "
-                        "prove that the configured connection "
-                        "pool limit was reached."
-                    )
-                )
-
-                alternative_explanations.append(
-                    (
-                        "A connection leak or unusually "
-                        "long-lived connections could have "
-                        "caused the increase."
-                    )
-                )
-
-                required_evidence.append(
-                    (
-                        "Configured maximum database "
-                        "connection pool size"
-                    )
-                )
-
-                challenge = (
-                    "The evidence supports increased "
-                    "database connections and connection "
-                    "acquisition failures, but does not "
-                    "yet prove that the connection pool "
-                    "was exhausted."
-                )
-
-            # -----------------------------------------
-            # H2
-            # -----------------------------------------
-
-            elif hypothesis.hypothesis_id == "H2":
+            if not hypothesis.supporting_evidence:
 
                 weaknesses.append(
-                    (
-                        "Database CPU utilization was "
-                        "only 42%, which is not consistent "
-                        "with CPU saturation."
-                    )
+                    "The hypothesis currently has no "
+                    "supporting evidence."
                 )
 
-                alternative_explanations.append(
-                    (
-                        "Database connection contention "
-                        "could explain the symptoms without "
-                        "CPU saturation."
-                    )
-                )
-
-                required_evidence.append(
-                    (
-                        "Database CPU utilization over "
-                        "a longer time window"
-                    )
-                )
-
-                challenge = (
-                    "The current evidence contradicts "
-                    "CPU saturation because database CPU "
-                    "remained at 42%."
-                )
-
-            # -----------------------------------------
-            # H3
-            # -----------------------------------------
-
-            elif hypothesis.hypothesis_id == "H3":
+            else:
 
                 weaknesses.append(
-                    (
-                        "Temporal proximity between a "
-                        "deployment and an incident does "
-                        "not prove causation."
-                    )
+                    "The available supporting evidence "
+                    "does not independently prove causation."
                 )
 
-                alternative_explanations.append(
-                    (
-                        "The incident may have been caused "
-                        "by an independent database issue "
-                        "that happened after the deployment."
-                    )
+            # --------------------------------------------------
+            # 2. Contradicting evidence
+            # --------------------------------------------------
+
+            if hypothesis.contradicting_evidence:
+
+                weaknesses.append(
+                    "The hypothesis has evidence that "
+                    "contradicts part of its explanation."
                 )
+
+            # --------------------------------------------------
+            # 3. Missing evidence
+            # --------------------------------------------------
+
+            if hypothesis.missing_evidence:
 
                 required_evidence.extend(
-                    [
-                        (
-                            "Changes introduced by "
-                            "deployment v42"
-                        ),
-                        (
-                            "Comparison with deployment v41"
-                        ),
-                    ]
+                    hypothesis.missing_evidence
                 )
 
+                weaknesses.append(
+                    "Important evidence required to "
+                    "confirm the hypothesis is still missing."
+                )
+
+            # --------------------------------------------------
+            # 4. Alternative explanation
+            # --------------------------------------------------
+
+            alternative_explanations.append(
+                (
+                    "Another underlying condition could "
+                    "produce the same observed symptoms "
+                    "without this hypothesis being the "
+                    "primary cause."
+                )
+            )
+
+            # --------------------------------------------------
+            # 5. Generic challenge
+            # --------------------------------------------------
+
+            if hypothesis.contradicting_evidence:
+
                 challenge = (
-                    "The deployment occurred shortly "
-                    "before the incident, but temporal "
-                    "correlation alone does not establish "
-                    "that the deployment caused the failure."
+                    f"The hypothesis '{hypothesis.title}' "
+                    "is not established because some "
+                    "observed evidence contradicts it."
+                )
+
+            elif hypothesis.missing_evidence:
+
+                challenge = (
+                    f"The hypothesis '{hypothesis.title}' "
+                    "is not yet proven because the available "
+                    "evidence is incomplete."
+                )
+
+            elif hypothesis.supporting_evidence:
+
+                challenge = (
+                    f"The hypothesis '{hypothesis.title}' "
+                    "has supporting evidence, but that "
+                    "evidence does not yet prove causation."
                 )
 
             else:
 
                 challenge = (
-                    "No specific challenge rules exist "
-                    "for this hypothesis yet."
+                    f"The hypothesis '{hypothesis.title}' "
+                    "currently lacks sufficient evidence."
                 )
+
+            # --------------------------------------------------
+            # 6. Remove duplicates
+            # --------------------------------------------------
+
+            weaknesses = list(
+                dict.fromkeys(weaknesses)
+            )
+
+            alternative_explanations = list(
+                dict.fromkeys(
+                    alternative_explanations
+                )
+            )
+
+            required_evidence = list(
+                dict.fromkeys(required_evidence)
+            )
+
+            # --------------------------------------------------
+            # 7. Build challenge
+            # --------------------------------------------------
 
             challenges.append(
                 HypothesisChallenge(
-                    hypothesis_id=(
-                        hypothesis.hypothesis_id
-                    ),
+                    hypothesis_id=hypothesis.hypothesis_id,
                     challenge=challenge,
                     weaknesses=weaknesses,
                     alternative_explanations=(
                         alternative_explanations
                     ),
-                    required_evidence=(
-                        required_evidence
-                    ),
+                    required_evidence=required_evidence,
                 )
             )
 

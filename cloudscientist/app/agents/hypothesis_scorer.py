@@ -1,14 +1,39 @@
-from typing import List
+from typing import Dict, List
 
+from app.models.evidence import Evidence
 from app.models.hypothesis import Hypothesis
 
 
 class HypothesisScorer:
 
+    SUPPORT_WEIGHTS: Dict[str, float] = {
+        "strong": 0.35,
+        "moderate": 0.20,
+        "weak": 0.10,
+    }
+
+    CONTRADICTION_WEIGHTS: Dict[str, float] = {
+        "strong": 0.35,
+        "moderate": 0.20,
+        "weak": 0.10,
+    }
+
+    MISSING_EVIDENCE_PENALTY = 0.05
+
     def score(
         self,
         hypotheses: List[Hypothesis],
+        evidence: List[Evidence],
     ) -> List[Hypothesis]:
+
+        # ---------------------------------------------------------
+        # Build evidence lookup
+        # ---------------------------------------------------------
+
+        evidence_by_id = {
+            item.evidence_id: item
+            for item in evidence
+        }
 
         scored_hypotheses = []
 
@@ -16,43 +41,66 @@ class HypothesisScorer:
 
             score = 0.0
 
-            #supporting evidence 
+            # -----------------------------------------------------
+            # Supporting evidence
+            # -----------------------------------------------------
 
-            supporting_count = len(
-                hypothesis.supporting_evidence
-            )
+            for evidence_id in hypothesis.supporting_evidence:
 
-            score += (
-                supporting_count * 0.20
-            )
+                observed_evidence = evidence_by_id.get(
+                    evidence_id
+                )
 
-            # -----------------------------------------
+                if observed_evidence is None:
+                    raise ValueError(
+                        f"Hypothesis "
+                        f"{hypothesis.hypothesis_id} references "
+                        f"unknown supporting evidence ID: "
+                        f"{evidence_id}"
+                    )
+
+                score += self.SUPPORT_WEIGHTS[
+                    observed_evidence.strength
+                ]
+
+            # -----------------------------------------------------
             # Contradicting evidence
-            # -----------------------------------------
+            # -----------------------------------------------------
 
-            contradicting_count = len(
-                hypothesis.contradicting_evidence
-            )
+            for evidence_id in hypothesis.contradicting_evidence:
 
-            score -= (
-                contradicting_count * 0.20
-            )
+                observed_evidence = evidence_by_id.get(
+                    evidence_id
+                )
 
-            # -----------------------------------------
+                if observed_evidence is None:
+                    raise ValueError(
+                        f"Hypothesis "
+                        f"{hypothesis.hypothesis_id} references "
+                        f"unknown contradicting evidence ID: "
+                        f"{evidence_id}"
+                    )
+
+                score -= self.CONTRADICTION_WEIGHTS[
+                    observed_evidence.strength
+                ]
+
+            # -----------------------------------------------------
             # Missing evidence
-            # -----------------------------------------
+            # -----------------------------------------------------
 
             missing_count = len(
                 hypothesis.missing_evidence
             )
 
             score -= (
-                missing_count * 0.05
+                missing_count
+                * self.MISSING_EVIDENCE_PENALTY
             )
 
-            # -----------------------------------------
+            # -----------------------------------------------------
             # Clamp score
-            # -----------------------------------------
+            # -----------------------------------------------------
 
             score = max(
                 0.0,
@@ -71,6 +119,3 @@ class HypothesisScorer:
             )
 
         return scored_hypotheses
-
-
-#Simple formula (not the actual one)

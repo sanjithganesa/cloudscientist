@@ -16,7 +16,8 @@
     ],
     "description": "Payment API experiencing elevated latency and errors.",
     "scenario": "connection_pool_exhaustion",
-    "expected_root_cause": "H1"
+    "expected_root_cause": "H1",
+    "expected_root_cause_category": "connection_pool_exhaustion"
   },
   {
     "incident_id": "EVAL-002",
@@ -34,7 +35,8 @@
     ],
     "description": "Orders API experiencing elevated latency caused by database resource pressure.",
     "scenario": "database_cpu_saturation",
-    "expected_root_cause": "H2"
+    "expected_root_cause": "H2",
+    "expected_root_cause_category": "database_cpu_saturation"
   },
   {
     "incident_id": "EVAL-003",
@@ -50,6 +52,7 @@
     ],
     "description": "Payment API began failing shortly after a new deployment.",
     "scenario": "deployment_failure",
-    "expected_root_cause": "H3"
+    "expected_root_cause": "H3",
+    "expected_root_cause_category": "deployment_failure"
   }
 ]

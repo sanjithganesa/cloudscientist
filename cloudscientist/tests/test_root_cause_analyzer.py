@@ -12,110 +12,81 @@ from app.models.challenge import (
     HypothesisChallenge,
 )
 
-from app.models.hypothesis import Hypothesis
+from app.models.hypothesis import (
+    Hypothesis,
+)
 
 
-def test_root_cause_analyzer_identifies_primary_hypothesis():
+def test_root_cause_analyzer_supports_arbitrary_hypothesis_ids():
 
     hypotheses = [
         Hypothesis(
-            hypothesis_id="H1",
-            title="Database connection pool exhaustion",
+            hypothesis_id="CUSTOM-101",
+            title="Database connection leak",
             explanation=(
-                "The database connection pool may "
-                "have reached its capacity."
+                "A connection leak consumed "
+                "available database connections."
             ),
             supporting_evidence=[
-                "Database connections increased to 495.",
-                "Application failed to acquire a database connection.",
+                "E1",
+                "E3",
             ],
             contradicting_evidence=[],
             missing_evidence=[
-                "Configured database connection pool size",
+                "Connection lifecycle metrics",
             ],
-            confidence=0.55,
+            confidence=0.80,
         ),
         Hypothesis(
-            hypothesis_id="H2",
-            title="Database CPU saturation",
+            hypothesis_id="CUSTOM-202",
+            title="Database lock contention",
             explanation=(
-                "High database CPU utilization "
-                "could reduce responsiveness."
+                "Database locks prevented "
+                "queries from completing."
             ),
-            supporting_evidence=[],
+            supporting_evidence=[
+                "E2",
+            ],
             contradicting_evidence=[
-                "Database CPU utilization was only 42%."
+                "E3",
             ],
             missing_evidence=[
-                "Database CPU utilization over a longer time window"
+                "Database lock wait metrics",
             ],
-            confidence=0.0,
-        ),
-        Hypothesis(
-            hypothesis_id="H3",
-            title="Recent deployment caused application failure",
-            explanation=(
-                "A recent deployment may have "
-                "introduced a problematic change."
-            ),
-            supporting_evidence=[
-                "Deployment occurred 5 minutes before the incident."
-            ],
-            contradicting_evidence=[],
-            missing_evidence=[
-                "Application changes introduced in deployment v42",
-                "Comparison with deployment v41",
-            ],
-            confidence=0.10,
+            confidence=0.40,
         ),
     ]
 
     challenges = [
         HypothesisChallenge(
-            hypothesis_id="H1",
+            hypothesis_id="CUSTOM-101",
             challenge=(
-                "The evidence does not yet prove "
-                "that the pool was exhausted."
+                "The hypothesis requires "
+                "additional evidence."
             ),
             weaknesses=[
-                "Connection count alone does not prove exhaustion."
+                "Connection leak is not proven."
             ],
             alternative_explanations=[
-                "A connection leak could explain the increase."
+                "Connection pool exhaustion."
             ],
             required_evidence=[
-                "Configured maximum database connection pool size"
+                "Connection lifecycle metrics",
             ],
         ),
         HypothesisChallenge(
-            hypothesis_id="H2",
+            hypothesis_id="CUSTOM-202",
             challenge=(
-                "The current evidence contradicts CPU saturation."
+                "The hypothesis has contradictory evidence."
             ),
             weaknesses=[
-                "CPU remained at 42%."
+                "Contradictory application evidence."
             ],
             alternative_explanations=[
-                "Connection contention could explain the issue."
+                "Connection pool exhaustion."
             ],
             required_evidence=[
-                "Database CPU utilization over a longer time window"
-            ],
-        ),
-        HypothesisChallenge(
-            hypothesis_id="H3",
-            challenge=(
-                "Temporal correlation does not establish causation."
-            ),
-            weaknesses=[
-                "Deployment timing alone is insufficient."
-            ],
-            alternative_explanations=[
-                "An independent database issue may have occurred."
-            ],
-            required_evidence=[
-                "Changes introduced by deployment v42",
-                "Comparison with deployment v41",
+                "Database lock wait metrics",
             ],
         ),
     ]
@@ -123,22 +94,31 @@ def test_root_cause_analyzer_identifies_primary_hypothesis():
     causal_graph = CausalGraph(
         nodes=[
             CausalNode(
-                node_id="h1-connection-pool",
+                node_id="hypothesis-CUSTOM-101",
                 node_type="hypothesis",
-                label="Database connection pool exhaustion",
+                label="Database connection leak",
                 description=(
-                    "The database connection pool "
-                    "may have reached capacity."
+                    "A connection leak consumed "
+                    "available connections."
                 ),
-            )
+            ),
+            CausalNode(
+                node_id="connection-failure",
+                node_type="symptom",
+                label="Connection failure",
+                description=(
+                    "Application could not acquire "
+                    "a database connection."
+                ),
+            ),
         ],
         edges=[
             CausalEdge(
-                source="database-connections",
-                target="h1-connection-pool",
-                relationship="supports",
+                source="hypothesis-CUSTOM-101",
+                target="connection-failure",
+                relationship="could_cause",
                 evidence=[
-                    "Database connections increased to 495."
+                    "E3",
                 ],
             )
         ],
@@ -154,27 +134,125 @@ def test_root_cause_analyzer_identifies_primary_hypothesis():
 
     assert (
         result.primary_hypothesis_id
-        == "H1"
+        == "CUSTOM-101"
     )
 
     assert (
         result.primary_hypothesis
-        == "Database connection pool exhaustion"
+        == "Database connection leak"
     )
 
-    assert result.confidence == 0.55
+    assert result.confidence == 0.80
+
+    assert result.supporting_evidence == [
+        "E1",
+        "E3",
+    ]
+
+    assert result.contradicting_evidence == []
+
+    assert "E3" in result.reasoning
 
     assert (
-        "Database connections increased to 495."
-        in result.supporting_evidence
-    )
-
-    assert (
-        "Configured database connection pool size"
+        "Connection lifecycle metrics"
         in result.unresolved_questions
     )
 
-    assert (
-        "Current evidence moderately supports"
-        in result.conclusion
+
+def test_root_cause_analyzer_can_select_non_h1_hypothesis():
+
+    hypotheses = [
+        Hypothesis(
+            hypothesis_id="CUSTOM-1",
+            title="Connection leak",
+            explanation="Test explanation.",
+            supporting_evidence=["E1"],
+            contradicting_evidence=[],
+            missing_evidence=[],
+            confidence=0.30,
+        ),
+        Hypothesis(
+            hypothesis_id="CUSTOM-2",
+            title="Database lock contention",
+            explanation="Test explanation.",
+            supporting_evidence=["E2"],
+            contradicting_evidence=[],
+            missing_evidence=[],
+            confidence=0.85,
+        ),
+        Hypothesis(
+            hypothesis_id="CUSTOM-3",
+            title="Deployment issue",
+            explanation="Test explanation.",
+            supporting_evidence=["E3"],
+            contradicting_evidence=[],
+            missing_evidence=[],
+            confidence=0.20,
+        ),
+    ]
+
+    challenges = []
+
+    causal_graph = CausalGraph(
+        nodes=[],
+        edges=[
+            CausalEdge(
+                source="hypothesis-CUSTOM-2",
+                target="database",
+                relationship="could_cause",
+                evidence=["E2"],
+            )
+        ],
     )
+
+    analyzer = RootCauseAnalyzer()
+
+    result = analyzer.analyze(
+        hypotheses=hypotheses,
+        challenges=challenges,
+        causal_graph=causal_graph,
+    )
+
+    assert (
+        result.primary_hypothesis_id
+        == "CUSTOM-2"
+    )
+
+    assert (
+        result.primary_hypothesis
+        == "Database lock contention"
+    )
+
+    assert result.confidence == 0.85
+
+    assert "E2" in result.reasoning
+
+
+def test_root_cause_analyzer_handles_no_hypotheses():
+
+    analyzer = RootCauseAnalyzer()
+
+    result = analyzer.analyze(
+        hypotheses=[],
+        challenges=[],
+        causal_graph=CausalGraph(
+            nodes=[],
+            edges=[],
+        ),
+    )
+
+    assert (
+        result.primary_hypothesis_id
+        == "NONE"
+    )
+
+    assert result.confidence == 0.0
+
+    assert (
+        result.primary_hypothesis
+        == "No plausible root cause identified"
+    )
+
+    assert len(
+        result.unresolved_questions
+    ) > 0
