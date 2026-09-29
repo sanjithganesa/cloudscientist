@@ -360,3 +360,80 @@ def test_investigate_endpoint():
         len(data["recommended_next_steps"])
         > 0
     )
+
+
+def test_investigator_receives_sanitized_incident(monkeypatch):
+    from app.api import routes
+    from app.models.incident import IncidentScenario
+
+    captured = {}
+
+    original_investigate = routes.investigator.investigate
+
+    def inspect_incident(incident, evidence):
+        captured["scenario"] = incident.scenario
+        return original_investigate(incident=incident, evidence=evidence)
+
+    monkeypatch.setattr(
+        routes.investigator,
+        "investigate",
+        inspect_incident,
+    )
+
+    payload = {
+        "incident_id": "INC-SANITIZE-001",
+        "service": "payment-api",
+        "severity": "HIGH",
+        "started_at": "2026-09-22T10:30:00",
+        "symptoms": ["API latency increased"],
+        "affected_services": ["payment-api"],
+        "description": "Payment API experiencing elevated latency.",
+        "scenario": IncidentScenario.CONNECTION_POOL_EXHAUSTION.value,
+    }
+
+    response = client.post("/api/v1/investigate", json=payload)
+
+    assert response.status_code == 200
+    assert captured["scenario"] is None
+    assert response.json()["incident"]["scenario"] is None
+
+
+def test_llm_investigator_receives_sanitized_incident(monkeypatch):
+    from app.api import routes
+    from app.models.incident import IncidentScenario
+
+    captured = {}
+
+    def fake_investigate_with_llm(incident, evidence):
+        captured["scenario"] = incident.scenario
+        # Return a valid InvestigationResult without calling Bedrock.
+        return routes.investigator.investigate(
+            incident=incident,
+            evidence=evidence,
+        )
+
+    monkeypatch.setattr(
+        routes.llm_investigator_agent,
+        "investigate_with_llm",
+        fake_investigate_with_llm,
+    )
+
+    payload = {
+        "incident_id": "INC-LLM-SANITIZE-001",
+        "service": "payment-api",
+        "severity": "HIGH",
+        "started_at": "2026-09-22T10:30:00",
+        "symptoms": ["API latency increased"],
+        "affected_services": ["payment-api"],
+        "description": "Payment API experiencing elevated latency.",
+        "scenario": IncidentScenario.CONNECTION_POOL_EXHAUSTION.value,
+    }
+
+    response = client.post(
+        "/api/v1/investigate/llm",
+        json=payload,
+    )
+
+    assert response.status_code == 200
+    assert captured["scenario"] is None
+    assert response.json()["incident"]["scenario"] is None
