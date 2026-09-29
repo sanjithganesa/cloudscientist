@@ -11,8 +11,7 @@ from app.evaluation.models import (
     EvaluationResult,
     EvaluationSummary,
 )
-from app.models.incident import Incident
-
+from app.models.incident import Incident, sanitize_incident
 
 class InvestigatorEvaluator:
     """Evaluate investigations using semantic root-cause categories."""
@@ -33,10 +32,14 @@ class InvestigatorEvaluator:
         results: List[EvaluationResult] = []
 
         for incident in incidents:
+            # Collect simulated evidence before removing simulator ground truth.
             evidence = self.evidence_agent.collect(incident)
 
+            # The investigator must not receive the simulator scenario.
+            safe_incident = sanitize_incident(incident)
+
             investigation = self.investigator.investigate(
-                incident=incident,
+                incident=safe_incident,
                 evidence=evidence,
             )
 
@@ -179,10 +182,14 @@ class CloudScientistEvaluator:
 
             incident = Incident(**incident_data)
 
+            # Collect simulated evidence before removing simulator ground truth.
             evidence = self.evidence_agent.collect(incident)
 
+            # The investigator must not receive the simulator scenario.
+            safe_incident = sanitize_incident(incident)
+
             investigation = self.investigator.investigate(
-                incident=incident,
+                incident=safe_incident,
                 evidence=evidence,
             )
 
