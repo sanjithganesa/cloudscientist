@@ -44,10 +44,26 @@ class RootCauseAnalyzer:
             else None
         )
 
-        # 3. Select the highest-confidence hypothesis.
-        # Challenge-aware hypothesis ranking is a future improvement.
+        # 3. Prefer hypotheses with at least one valid supporting
+        # evidence reference when an evidence list is available.
+        if evidence_by_id is not None:
+            supported_hypotheses = [
+                hypothesis
+                for hypothesis in hypotheses
+                if any(
+                    evidence_id in evidence_by_id
+                    for evidence_id in hypothesis.supporting_evidence
+                )
+            ]
+
+            candidates = supported_hypotheses or hypotheses
+        else:
+            # Preserve backward compatibility for legacy callers.
+            candidates = hypotheses
+
+        # Among eligible candidates, select the highest confidence.
         primary = max(
-            hypotheses,
+            candidates,
             key=lambda hypothesis: hypothesis.confidence,
         )
 

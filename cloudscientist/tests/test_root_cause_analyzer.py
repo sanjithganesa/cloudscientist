@@ -353,3 +353,47 @@ def test_root_cause_analyzer_preserves_legacy_call_without_evidence():
 
     assert result.primary_hypothesis_id == "H-LEGACY"
     assert result.supporting_evidence == ["E1"]
+
+def test_root_cause_analyzer_prefers_valid_supporting_references():
+    evidence = [
+        Evidence(
+            evidence_id="E1",
+            source="metrics",
+            timestamp=datetime.now(timezone.utc),
+            metric="database_cpu",
+            value=94,
+            description="Database CPU reached 94%.",
+            strength="strong",
+        )
+    ]
+
+    hypotheses = [
+        Hypothesis(
+            hypothesis_id="H-INVALID",
+            title="Unsupported high-confidence hypothesis",
+            explanation="The cause is uncertain.",
+            supporting_evidence=["E-UNKNOWN"],
+            contradicting_evidence=[],
+            missing_evidence=[],
+            confidence=0.95,
+        ),
+        Hypothesis(
+            hypothesis_id="H-VALID",
+            title="Database CPU saturation",
+            explanation="High CPU may explain latency.",
+            supporting_evidence=["E1"],
+            contradicting_evidence=[],
+            missing_evidence=[],
+            confidence=0.75,
+        ),
+    ]
+
+    result = RootCauseAnalyzer().analyze(
+        hypotheses=hypotheses,
+        challenges=[],
+        causal_graph=CausalGraph(nodes=[], edges=[]),
+        evidence=evidence,
+    )
+
+    assert result.primary_hypothesis_id == "H-VALID"
+    assert result.supporting_evidence == ["E1"]
