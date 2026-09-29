@@ -79,7 +79,9 @@ def print_selected_hypothesis(selected, evidence):
                 f" | {item.description}"
             )
         else:
-            print(f"    {evidence_id}: NOT FOUND in collected evidence")
+            print(
+                f"    {evidence_id}: NOT FOUND in collected evidence"
+            )
 
 
 def create_system_metrics():
@@ -99,6 +101,172 @@ def create_system_metrics():
     }
 
 
+def calculate_classification_metrics(rows, categories):
+    """
+    Calculate per-category precision, recall, F1, and macro-F1.
+
+    Only the actual root-cause categories contribute to macro-F1.
+    Predictions of 'unclassified' count as errors for the expected
+    category, rather than introducing an artificial fourth class.
+    """
+    per_category = {}
+
+    for category in categories:
+        true_positives = sum(
+            row["expected"] == category
+            and row["predicted"] == category
+            for row in rows
+        )
+
+        false_positives = sum(
+            row["expected"] != category
+            and row["predicted"] == category
+            for row in rows
+        )
+
+        false_negatives = sum(
+            row["expected"] == category
+            and row["predicted"] != category
+            for row in rows
+        )
+
+        precision_denominator = true_positives + false_positives
+        recall_denominator = true_positives + false_negatives
+
+        precision = (
+            true_positives / precision_denominator
+            if precision_denominator
+            else 0.0
+        )
+
+        recall = (
+            true_positives / recall_denominator
+            if recall_denominator
+            else 0.0
+        )
+
+        f1_denominator = precision + recall
+
+        f1 = (
+            2 * precision * recall / f1_denominator
+            if f1_denominator
+            else 0.0
+        )
+
+        per_category[category] = {
+            "precision": precision,
+            "recall": recall,
+            "f1": f1,
+            "support": recall_denominator,
+        }
+
+    macro_f1 = (
+        sum(scores["f1"] for scores in per_category.values())
+        / len(per_category)
+        if per_category
+        else 0.0
+    )
+
+    return per_category, macro_f1
+
+
+def print_classification_metrics(rows):
+    """Print accuracy-independent classification metrics."""
+    categories = sorted(ROOT_CAUSE_CATEGORIES)
+
+    per_category, macro_f1 = calculate_classification_metrics(
+        rows,
+        categories,
+    )
+
+    print(f"  Macro-F1: {macro_f1:.4f}")
+    print("  Per-category metrics:")
+
+    for category, scores in per_category.items():
+        print(
+            f"    {category}: "
+            f"Precision={scores['precision']:.4f}, "
+            f"Recall={scores['recall']:.4f}, "
+            f"F1={scores['f1']:.4f}, "
+            f"Support={scores['support']}"
+        )
+
+
+def print_confusion_matrix(rows):
+    """
+    Print the expected-versus-predicted confusion matrix.
+
+    'unclassified' is retained as a prediction column so that
+    failed classifications are visible.
+    """
+    expected_categories = sorted(ROOT_CAUSE_CATEGORIES)
+    predicted_categories = sorted(
+        ROOT_CAUSE_CATEGORIES | {"unclassified"}
+    )
+
+    matrix = defaultdict(lambda: defaultdict(int))
+
+    for row in rows:
+        matrix[row["expected"]][row["predicted"]] += 1
+
+    print("  Confusion matrix (expected -> predicted):")
+    print(f"    Prediction columns: {predicted_categories}")
+
+    for expected_category in expected_categories:
+        counts = {
+            category: matrix[expected_category][category]
+            for category in predicted_categories
+        }
+
+        print(f"    {expected_category}: {counts}")
+
+
+def print_evidence_quality_summary(metrics):
+    """Print aggregate evidence-reference quality."""
+    checked = metrics["evidence_checked"]
+    valid = metrics["evidence_valid"]
+
+    valid_rate = valid / checked if checked else 0.0
+
+    print("  Aggregate evidence-reference quality:")
+    print(f"    Cases checked: {checked}")
+    print(f"    Cases with valid references: {valid}/{checked}")
+    print(f"    Reference-validity rate: {valid_rate:.1%}")
+
+    print(
+        f"    Unknown evidence references: "
+        f"{metrics['unknown_references']}"
+    )
+    print(
+        f"    Duplicate evidence references: "
+        f"{metrics['duplicate_references']}"
+    )
+    print(
+        f"    Overlapping support/contradiction references: "
+        f"{metrics['overlapping_references']}"
+    )
+    print(
+        f"    Total supporting references: "
+        f"{metrics['supporting_references']}"
+    )
+    print(
+        f"    Total contradicting references: "
+        f"{metrics['contradicting_references']}"
+    )
+    print(
+        f"    Total missing-evidence entries: "
+        f"{metrics['missing_evidence_requests']}"
+    )
+    print(
+        f"    Selected hypotheses without supporting evidence: "
+        f"{metrics['hypotheses_without_support']}"
+    )
+    print(
+        f"    Selected hypotheses without contradicting evidence: "
+        f"{metrics['hypotheses_without_contradictions']}"
+    )
+
+
 def main():
     cases = load_incidents()
     evidence_agent = EvidenceAgent()
@@ -109,7 +277,10 @@ def main():
         model_id=BEDROCK_MODEL_ID,
         region_name=AWS_REGION,
     )
-    llm_investigator = LLMInvestigator(llm_client=llm_client)
+
+    llm_investigator = LLMInvestigator(
+        llm_client=llm_client,
+    )
 
     llm_agent = InvestigatorAgent(
         llm_investigator=llm_investigator,
@@ -121,20 +292,22 @@ def main():
     }
 
     for case in cases:
-        # Keep evaluation labels out of the investigator input.
+        # Keep the expected evaluation label out of investigator input.
         expected = case["expected_root_cause_category"]
 
-        # The scenario is used only by the simulator to generate evidence.
+        # The scenario is retained for evidence simulation only.
         incident_data = {
             key: value
             for key, value in case.items()
             if key != "expected_root_cause_category"
         }
+
         incident = Incident(**incident_data)
 
+        # Collect evidence before removing the simulator scenario.
         evidence = evidence_agent.collect(incident)
 
-        # Both investigators receive the sanitized incident.
+        # Both investigators receive the same sanitized incident.
         safe_incident = sanitize_incident(incident)
         assert safe_incident.scenario is None
 
@@ -156,7 +329,9 @@ def main():
         print("\n" + "=" * 70)
         print(f"Incident: {incident.incident_id}")
         print(f"Expected category: {expected}")
-        print(f"Investigator scenario field: {safe_incident.scenario}")
+        print(
+            f"Investigator scenario field: {safe_incident.scenario}"
+        )
 
         for system_name, result in results.items():
             predicted, selected = classify_result(result)
@@ -224,7 +399,10 @@ def main():
             )
 
             print(f"\n{system_name}")
-            print(f"  Root cause: {result.root_cause.primary_hypothesis}")
+            print(
+                f"  Root cause: "
+                f"{result.root_cause.primary_hypothesis}"
+            )
             print(
                 f"  Hypothesis ID: "
                 f"{result.root_cause.primary_hypothesis_id}"
@@ -273,8 +451,6 @@ def main():
                 f"{evidence_quality['has_contradicting_evidence']}"
             )
 
-    categories = sorted(ROOT_CAUSE_CATEGORIES | {"unclassified"})
-
     print("\n" + "=" * 70)
     print("EVALUATION SUMMARY")
 
@@ -284,6 +460,7 @@ def main():
         correct_count = sum(row["correct"] for row in rows)
 
         accuracy = correct_count / total if total else 0.0
+
         avg_confidence = (
             sum(row["confidence"] for row in rows) / total
             if total
@@ -296,63 +473,9 @@ def main():
         print(f"  Accuracy: {accuracy:.1%}")
         print(f"  Average confidence: {avg_confidence:.2f}")
 
-        # Classification confusion matrix.
-        matrix = defaultdict(lambda: defaultdict(int))
-
-        for row in rows:
-            matrix[row["expected"]][row["predicted"]] += 1
-
-        print("  Confusion matrix (expected -> predicted):")
-
-        for expected_category in sorted(ROOT_CAUSE_CATEGORIES):
-            counts = {
-                category: matrix[expected_category][category]
-                for category in categories
-            }
-            print(f"    {expected_category}: {counts}")
-
-        # Aggregate evidence-reference quality.
-        checked = system_metrics["evidence_checked"]
-        valid = system_metrics["evidence_valid"]
-
-        valid_rate = valid / checked if checked else 0.0
-
-        print("  Aggregate evidence-reference quality:")
-        print(f"    Cases checked: {checked}")
-        print(f"    Cases with valid references: {valid}/{checked}")
-        print(f"    Reference-validity rate: {valid_rate:.1%}")
-        print(
-            f"    Unknown evidence references: "
-            f"{system_metrics['unknown_references']}"
-        )
-        print(
-            f"    Duplicate evidence references: "
-            f"{system_metrics['duplicate_references']}"
-        )
-        print(
-            f"    Overlapping support/contradiction references: "
-            f"{system_metrics['overlapping_references']}"
-        )
-        print(
-            f"    Total supporting references: "
-            f"{system_metrics['supporting_references']}"
-        )
-        print(
-            f"    Total contradicting references: "
-            f"{system_metrics['contradicting_references']}"
-        )
-        print(
-            f"    Total missing-evidence entries: "
-            f"{system_metrics['missing_evidence_requests']}"
-        )
-        print(
-            f"    Selected hypotheses without supporting evidence: "
-            f"{system_metrics['hypotheses_without_support']}"
-        )
-        print(
-            f"    Selected hypotheses without contradicting evidence: "
-            f"{system_metrics['hypotheses_without_contradictions']}"
-        )
+        print_classification_metrics(rows)
+        print_confusion_matrix(rows)
+        print_evidence_quality_summary(system_metrics)
 
     print("\n" + "=" * 70)
     print("Evaluation complete.")
