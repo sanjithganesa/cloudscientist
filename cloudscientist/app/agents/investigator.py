@@ -61,20 +61,20 @@ class InvestigatorAgent:
             evidence=evidence,
         )
 
-        # 3. Challenge hypotheses using the actual evidence.
+        # 4. Challenge hypotheses using the actual evidence.
         challenges = self.challenger.challenge(
             hypotheses=hypotheses,
             evidence=evidence,
         )
 
-        # 4. Construct the causal graph.
+        # 5. Construct the causal graph.
         causal_graph = self.causal_reasoner.reason(
             incident=incident,
             evidence=evidence,
             hypotheses=hypotheses,
         )
 
-        # 5. Analyze the root cause and validate evidence references.
+        # 6. Analyze the root cause.
         root_cause = self.root_cause_analyzer.analyze(
             hypotheses=hypotheses,
             challenges=challenges,
@@ -82,14 +82,14 @@ class InvestigatorAgent:
             evidence=evidence,
         )
 
-        # 6. Build a concise summary.
+        # 7. Build a concise summary.
         summary = self._build_summary(
             incident=incident,
             hypotheses=hypotheses,
             root_cause=root_cause,
         )
 
-        # 7. Return the complete investigation result.
+        # 8. Return the complete investigation result.
         return InvestigationResult(
             incident=incident,
             evidence=evidence,
@@ -174,7 +174,7 @@ class InvestigatorAgent:
             hypotheses=hypotheses,
         )
 
-        # 8. Analyze the root cause and validate evidence references.
+        # 8. Analyze the root cause.
         root_cause = self.root_cause_analyzer.analyze(
             hypotheses=hypotheses,
             challenges=challenges,
@@ -240,9 +240,32 @@ class InvestigatorAgent:
             ).lower()
 
             if value is not None:
-                if value >= 80:
+                # A raw connection count has no universal threshold.
+                # Classify it only when its context is informative.
+                supports_pool_exhaustion = any(
+                    phrase in evidence_text
+                    for phrase in (
+                        "increased",
+                        "near maximum",
+                        "near the maximum",
+                        "above the limit",
+                        "pool exhausted",
+                        "too many connections",
+                    )
+                )
+
+                contradicts_pool_exhaustion = any(
+                    phrase in evidence_text
+                    for phrase in (
+                        "well below configured maximum",
+                        "well below the pool limit",
+                        "sufficient connections available",
+                    )
+                )
+
+                if supports_pool_exhaustion:
                     pool_supporting.append(item.evidence_id)
-                else:
+                elif contradicts_pool_exhaustion:
                     pool_contradicting.append(item.evidence_id)
 
             elif any(
@@ -292,13 +315,37 @@ class InvestigatorAgent:
         for item in cpu_evidence:
             value = self._numeric_value(item.value)
 
+            # IMPORTANT: Build evidence_text for the current CPU item.
+            # Do not reuse the variable from the pool-evidence loop.
+            evidence_text = (
+                f"{item.metric} {item.description} {item.value}"
+            ).lower()
+
             if value is None:
                 continue
 
             if value >= 80:
+                # High CPU utilization supports CPU saturation.
                 cpu_supporting.append(item.evidence_id)
+
             elif value < 50:
-                cpu_contradicting.append(item.evidence_id)
+                # A low snapshot alone does not rule out a CPU spike.
+                # Require wording indicating sustained or incident-
+                # period observations before treating it as contrary.
+                sustained_low_cpu = any(
+                    phrase in evidence_text
+                    for phrase in (
+                        "remained at",
+                        "remained below",
+                        "sustained",
+                        "throughout the incident",
+                        "during the incident window",
+                        "over the incident window",
+                    )
+                )
+
+                if sustained_low_cpu:
+                    cpu_contradicting.append(item.evidence_id)
 
         hypotheses.append(
             Hypothesis(
