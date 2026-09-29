@@ -144,3 +144,82 @@ def test_challenger_preserves_hypothesis_ids():
         challenges[0].hypothesis_id
         == "CUSTOM-1"
     )
+
+
+from datetime import datetime, timezone
+
+from app.models.evidence import Evidence
+
+
+def test_challenger_detects_unknown_evidence_ids():
+    hypothesis = Hypothesis(
+        hypothesis_id="H-UNKNOWN",
+        title="Database CPU saturation",
+        explanation="High CPU may cause latency.",
+        supporting_evidence=["E-MISSING"],
+        contradicting_evidence=[],
+        missing_evidence=[],
+        confidence=0.7,
+    )
+
+    evidence = [
+        Evidence(
+            evidence_id="E1",
+            source="metrics",
+            timestamp=datetime.now(timezone.utc),
+            metric="database_cpu",
+            value=94,
+            description="Database CPU reached 94%.",
+            strength="strong",
+        )
+    ]
+
+    challenges = HypothesisChallenger().challenge(
+        [hypothesis],
+        evidence=evidence,
+    )
+
+    assert len(challenges) == 1
+    assert any(
+        "E-MISSING" in weakness
+        for weakness in challenges[0].weaknesses
+    )
+    assert any(
+        "E-MISSING" in item
+        for item in challenges[0].required_evidence
+    )
+
+
+def test_challenger_accepts_known_evidence_references():
+    hypothesis = Hypothesis(
+        hypothesis_id="H-VALID",
+        title="Database CPU saturation",
+        explanation="High CPU may cause latency.",
+        supporting_evidence=["E1"],
+        contradicting_evidence=[],
+        missing_evidence=[],
+        confidence=0.7,
+    )
+
+    evidence = [
+        Evidence(
+            evidence_id="E1",
+            source="metrics",
+            timestamp=datetime.now(timezone.utc),
+            metric="database_cpu",
+            value=94,
+            description="Database CPU reached 94%.",
+            strength="strong",
+        )
+    ]
+
+    challenges = HypothesisChallenger().challenge(
+        [hypothesis],
+        evidence=evidence,
+    )
+
+    assert len(challenges) == 1
+    assert not any(
+        "were not supplied" in weakness
+        for weakness in challenges[0].weaknesses
+    )

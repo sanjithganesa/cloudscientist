@@ -16,6 +16,10 @@ from app.models.hypothesis import (
     Hypothesis,
 )
 
+from datetime import datetime, timezone
+
+from app.models.evidence import Evidence
+
 
 def test_root_cause_analyzer_supports_arbitrary_hypothesis_ids():
 
@@ -256,3 +260,96 @@ def test_root_cause_analyzer_handles_no_hypotheses():
     assert len(
         result.unresolved_questions
     ) > 0
+
+def test_root_cause_analyzer_flags_contradictory_evidence():
+    hypothesis = Hypothesis(
+        hypothesis_id="H-CONFLICT",
+        title="Database CPU saturation",
+        explanation="High CPU may explain elevated latency.",
+        supporting_evidence=["E1"],
+        contradicting_evidence=["E2"],
+        missing_evidence=[],
+        confidence=0.90,
+    )
+
+    challenge = HypothesisChallenge(
+        hypothesis_id="H-CONFLICT",
+        challenge="Contradictory evidence needs investigation.",
+        weaknesses=["The evidence conflicts."],
+        alternative_explanations=["A downstream dependency issue."],
+        required_evidence=[],
+    )
+
+    result = RootCauseAnalyzer().analyze(
+        hypotheses=[hypothesis],
+        challenges=[challenge],
+        causal_graph=CausalGraph(nodes=[], edges=[]),
+    )
+
+    assert result.primary_hypothesis_id == "H-CONFLICT"
+    assert result.contradicting_evidence == ["E2"]
+    assert "contradictory evidence" in result.conclusion.lower()
+    assert (
+        "The evidence conflicts."
+        in result.unresolved_questions
+    )
+
+
+def test_root_cause_analyzer_filters_unknown_evidence_references():
+    hypothesis = Hypothesis(
+        hypothesis_id="H-UNKNOWN",
+        title="Database CPU saturation",
+        explanation="High CPU may cause latency.",
+        supporting_evidence=["E1", "E-UNKNOWN"],
+        contradicting_evidence=[],
+        missing_evidence=[],
+        confidence=0.85,
+    )
+
+    evidence = [
+        Evidence(
+            evidence_id="E1",
+            source="metrics",
+            timestamp=datetime.now(timezone.utc),
+            metric="database_cpu",
+            value=94,
+            description="Database CPU reached 94%.",
+            strength="strong",
+        )
+    ]
+
+    result = RootCauseAnalyzer().analyze(
+        hypotheses=[hypothesis],
+        challenges=[],
+        causal_graph=CausalGraph(nodes=[], edges=[]),
+        evidence=evidence,
+    )
+
+    assert result.supporting_evidence == ["E1"]
+    assert "E-UNKNOWN" not in result.reasoning
+    assert any(
+        "E-UNKNOWN" in question
+        for question in result.unresolved_questions
+    )
+    assert "unconfirmed" in result.conclusion.lower()
+
+
+def test_root_cause_analyzer_preserves_legacy_call_without_evidence():
+    hypothesis = Hypothesis(
+        hypothesis_id="H-LEGACY",
+        title="Database connection exhaustion",
+        explanation="Connections may have been exhausted.",
+        supporting_evidence=["E1"],
+        contradicting_evidence=[],
+        missing_evidence=[],
+        confidence=0.75,
+    )
+
+    result = RootCauseAnalyzer().analyze(
+        hypotheses=[hypothesis],
+        challenges=[],
+        causal_graph=CausalGraph(nodes=[], edges=[]),
+    )
+
+    assert result.primary_hypothesis_id == "H-LEGACY"
+    assert result.supporting_evidence == ["E1"]

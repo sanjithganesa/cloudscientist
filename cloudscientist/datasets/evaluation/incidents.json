@@ -1,22 +1,14 @@
+
 [
   {
     "incident_id": "EVAL-001",
     "service": "payment-api",
     "severity": "HIGH",
     "started_at": "2026-09-22T10:30:00",
-    "symptoms": [
-      "API latency increased",
-      "HTTP 500 errors increased",
-      "database connections increased"
-    ],
-    "affected_services": [
-      "payment-api",
-      "orders-api",
-      "postgres-db"
-    ],
+    "symptoms": ["API latency increased", "HTTP 500 errors increased", "database connections increased"],
+    "affected_services": ["payment-api", "orders-api", "postgres-db"],
     "description": "Payment API experiencing elevated latency and errors.",
     "scenario": "connection_pool_exhaustion",
-    "expected_root_cause": "H1",
     "expected_root_cause_category": "connection_pool_exhaustion"
   },
   {
@@ -24,18 +16,10 @@
     "service": "orders-api",
     "severity": "HIGH",
     "started_at": "2026-09-23T10:30:00",
-    "symptoms": [
-      "API latency increased",
-      "HTTP 500 errors increased",
-      "database CPU increased"
-    ],
-    "affected_services": [
-      "orders-api",
-      "postgres-db"
-    ],
+    "symptoms": ["API latency increased", "HTTP 500 errors increased", "database CPU increased"],
+    "affected_services": ["orders-api", "postgres-db"],
     "description": "Orders API experiencing elevated latency caused by database resource pressure.",
     "scenario": "database_cpu_saturation",
-    "expected_root_cause": "H2",
     "expected_root_cause_category": "database_cpu_saturation"
   },
   {
@@ -43,16 +27,142 @@
     "service": "payment-api",
     "severity": "HIGH",
     "started_at": "2026-09-24T10:30:00",
-    "symptoms": [
-      "API latency increased",
-      "HTTP 500 errors increased"
-    ],
-    "affected_services": [
-      "payment-api"
-    ],
+    "symptoms": ["API latency increased", "HTTP 500 errors increased"],
+    "affected_services": ["payment-api"],
     "description": "Payment API began failing shortly after a new deployment.",
     "scenario": "deployment_failure",
-    "expected_root_cause": "H3",
+    "expected_root_cause_category": "deployment_failure"
+  },
+  {
+    "incident_id": "EVAL-004",
+    "service": "checkout-api",
+    "severity": "HIGH",
+    "started_at": "2026-09-25T09:00:00",
+    "symptoms": ["connection acquisition timeouts", "request queue growing"],
+    "affected_services": ["checkout-api", "postgres-db"],
+    "description": "Requests are waiting for database connections even though the database is responding.",
+    "scenario": "connection_pool_exhaustion",
+    "expected_root_cause_category": "connection_pool_exhaustion"
+  },
+  {
+    "incident_id": "EVAL-005",
+    "service": "inventory-api",
+    "severity": "MEDIUM",
+    "started_at": "2026-09-25T11:00:00",
+    "symptoms": ["database connections remain high", "intermittent request timeouts"],
+    "affected_services": ["inventory-api", "postgres-db"],
+    "description": "The application reports intermittent failures acquiring database connections.",
+    "scenario": "connection_pool_exhaustion",
+    "expected_root_cause_category": "connection_pool_exhaustion"
+  },
+  {
+    "incident_id": "EVAL-006",
+    "service": "billing-api",
+    "severity": "HIGH",
+    "started_at": "2026-09-26T08:30:00",
+    "symptoms": ["database CPU at 96 percent", "query latency increased"],
+    "affected_services": ["billing-api", "postgres-db"],
+    "description": "Database queries are slow while database CPU remains near saturation.",
+    "scenario": "database_cpu_saturation",
+    "expected_root_cause_category": "database_cpu_saturation"
+  },
+  {
+    "incident_id": "EVAL-007",
+    "service": "reporting-api",
+    "severity": "MEDIUM",
+    "started_at": "2026-09-26T13:00:00",
+    "symptoms": ["database CPU increased", "report generation delayed"],
+    "affected_services": ["reporting-api", "postgres-db"],
+    "description": "Reporting requests take longer to complete during sustained database CPU pressure.",
+    "scenario": "database_cpu_saturation",
+    "expected_root_cause_category": "database_cpu_saturation"
+  },
+  {
+    "incident_id": "EVAL-008",
+    "service": "user-api",
+    "severity": "HIGH",
+    "started_at": "2026-09-27T07:30:00",
+    "symptoms": ["HTTP 500 errors", "new version released", "configuration parsing errors"],
+    "affected_services": ["user-api"],
+    "description": "The service began returning errors after a release changed its runtime configuration.",
+    "scenario": "deployment_failure",
+    "expected_root_cause_category": "deployment_failure"
+  },
+  {
+    "incident_id": "EVAL-009",
+    "service": "notification-api",
+    "severity": "MEDIUM",
+    "started_at": "2026-09-27T14:00:00",
+    "symptoms": ["application errors after release", "health check failures"],
+    "affected_services": ["notification-api"],
+    "description": "A new application version is followed by failing health checks.",
+    "scenario": "deployment_failure",
+    "expected_root_cause_category": "deployment_failure"
+  },
+  {
+    "incident_id": "EVAL-010",
+    "service": "orders-api",
+    "severity": "HIGH",
+    "started_at": "2026-09-28T09:00:00",
+    "symptoms": ["connection acquisition failures", "database CPU at 35 percent"],
+    "affected_services": ["orders-api", "postgres-db"],
+    "description": "Requests cannot acquire database connections although database CPU utilization is low.",
+    "scenario": "connection_pool_exhaustion",
+    "expected_root_cause_category": "connection_pool_exhaustion"
+  },
+  {
+    "incident_id": "EVAL-011",
+    "service": "catalog-api",
+    "severity": "HIGH",
+    "started_at": "2026-09-28T10:00:00",
+    "symptoms": ["database CPU at 98 percent", "application connection count normal"],
+    "affected_services": ["catalog-api", "postgres-db"],
+    "description": "Database CPU saturation coincides with slower queries, while connection counts remain normal.",
+    "scenario": "database_cpu_saturation",
+    "expected_root_cause_category": "database_cpu_saturation"
+  },
+  {
+    "incident_id": "EVAL-012",
+    "service": "profile-api",
+    "severity": "HIGH",
+    "started_at": "2026-09-28T12:00:00",
+    "symptoms": ["configuration error", "deployment version changed", "HTTP 500 errors"],
+    "affected_services": ["profile-api"],
+    "description": "The application fails to load its configuration following a version change.",
+    "scenario": "deployment_failure",
+    "expected_root_cause_category": "deployment_failure"
+  },
+  {
+    "incident_id": "EVAL-013",
+    "service": "checkout-api",
+    "severity": "HIGH",
+    "started_at": "2026-09-29T08:00:00",
+    "symptoms": ["database connection count increased", "request latency increased"],
+    "affected_services": ["checkout-api", "postgres-db"],
+    "description": "Connection usage has increased, but available telemetry does not establish whether the pool limit was reached.",
+    "scenario": "connection_pool_exhaustion",
+    "expected_root_cause_category": "connection_pool_exhaustion"
+  },
+  {
+    "incident_id": "EVAL-014",
+    "service": "analytics-api",
+    "severity": "MEDIUM",
+    "started_at": "2026-09-29T09:00:00",
+    "symptoms": ["database CPU increased", "query latency increased", "some requests still succeed"],
+    "affected_services": ["analytics-api", "postgres-db"],
+    "description": "Database resource pressure is suspected, but the available evidence may not uniquely establish the cause.",
+    "scenario": "database_cpu_saturation",
+    "expected_root_cause_category": "database_cpu_saturation"
+  },
+  {
+    "incident_id": "EVAL-015",
+    "service": "payment-api",
+    "severity": "HIGH",
+    "started_at": "2026-09-29T10:00:00",
+    "symptoms": ["errors increased", "deployment occurred recently", "database metrics inconclusive"],
+    "affected_services": ["payment-api", "postgres-db"],
+    "description": "Errors began near a release, but available telemetry does not yet isolate the underlying cause.",
+    "scenario": "deployment_failure",
     "expected_root_cause_category": "deployment_failure"
   }
 ]

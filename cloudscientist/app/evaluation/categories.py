@@ -12,12 +12,7 @@ def classify_hypothesis(
     title: str,
     explanation: str,
 ) -> Optional[str]:
-    """
-    Map a generated hypothesis to a controlled evaluation category.
-
-    This function is used only for evaluation.
-    It is NOT provided to the LLM.
-    """
+    """Map a hypothesis to a controlled evaluation category."""
 
     text = f"{title} {explanation}".lower()
 
@@ -26,9 +21,11 @@ def classify_hypothesis(
         for phrase in [
             "connection pool exhaustion",
             "connection pool exhausted",
+            "connection pool exhaust",
             "connection exhaustion",
             "database connection exhaustion",
             "connection leak",
+            "connection pool leak",
         ]
     ):
         return "connection_pool_exhaustion"
@@ -51,9 +48,15 @@ def classify_hypothesis(
             "deployment failure",
             "deployment-induced",
             "deployment induced",
+            "deployment caused",
+            "caused by deployment",
+            "recent deployment",
+            "deployment impact",
             "configuration error",
             "configuration failure",
-            "deployment impact",
+            "application failure after deployment",
+            "release caused",
+            "release-induced",
         ]
     ):
         return "deployment_failure"

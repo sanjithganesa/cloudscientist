@@ -21,3 +21,7 @@ class Incident(BaseModel):
     description: str
 
     scenario: Optional[IncidentScenario] = None
+
+def sanitize_incident(incident: Incident) -> Incident:
+    """Remove simulator ground truth before investigation."""
+    return incident.model_copy(update={"scenario": None})

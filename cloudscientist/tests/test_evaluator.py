@@ -1,3 +1,4 @@
+
 from pathlib import Path
 
 from app.evaluation.evaluator import (
@@ -6,11 +7,7 @@ from app.evaluation.evaluator import (
 
 
 def get_dataset_path():
-
-    project_root = (
-        Path(__file__).resolve().parent.parent
-    )
-
+    project_root = Path(__file__).resolve().parent.parent
     return (
         project_root
         / "datasets"
@@ -20,57 +17,42 @@ def get_dataset_path():
 
 
 def test_evaluation_dataset():
-
     evaluator = CloudScientistEvaluator()
+    cases = evaluator.load_cases(str(get_dataset_path()))
 
-    cases = evaluator.load_cases(
-        str(get_dataset_path())
+    assert len(cases) == 15
+
+    # The expanded dataset should contain all three scenarios.
+    assert all(
+        "expected_root_cause_category" in case
+        for case in cases
     )
 
-    assert len(cases) == 3
-
-    assert cases[0]["expected_root_cause"] == "H1"
-    assert cases[1]["expected_root_cause"] == "H2"
-    assert cases[2]["expected_root_cause"] == "H3"
+    assert {
+        case["expected_root_cause_category"]
+        for case in cases
+    } == {
+        "connection_pool_exhaustion",
+        "database_cpu_saturation",
+        "deployment_failure",
+    }
 
 
 def test_evaluation_returns_results():
-
     evaluator = CloudScientistEvaluator()
-
-    cases = evaluator.load_cases(
-        str(get_dataset_path())
-    )
+    cases = evaluator.load_cases(str(get_dataset_path()))
 
     summary = evaluator.evaluate(cases)
 
-    assert summary.total_cases == 3
-
-    assert len(summary.results) == 3
+    assert summary.total_cases == len(cases)
+    assert len(summary.results) == len(cases)
 
     assert 0.0 <= summary.accuracy <= 1.0
+    assert 0.0 <= summary.average_confidence <= 1.0
+    assert 0.0 <= summary.correct_average_confidence <= 1.0
+    assert 0.0 <= summary.incorrect_average_confidence <= 1.0
 
-    assert (
-        0.0
-        <= summary.average_confidence
-        <= 1.0
-    )
-
-    assert (
-        0.0
-        <= summary.correct_average_confidence
-        <= 1.0
-    )
-
-    assert (
-        0.0
-        <= summary.incorrect_average_confidence
-        <= 1.0
-    )
-
-    assert set(
-        summary.per_hypothesis_accuracy.keys()
-    ) == {
+    assert set(summary.per_hypothesis_accuracy.keys()) == {
         "H1",
         "H2",
         "H3",
@@ -78,28 +60,16 @@ def test_evaluation_returns_results():
 
 
 def test_confusion_matrix():
-
     evaluator = CloudScientistEvaluator()
-
-    cases = evaluator.load_cases(
-        str(get_dataset_path())
-    )
+    cases = evaluator.load_cases(str(get_dataset_path()))
 
     summary = evaluator.evaluate(cases)
-
     matrix = summary.confusion_matrix
 
-    assert set(matrix.keys()) == {
-        "H1",
-        "H2",
-        "H3",
-    }
+    assert set(matrix.keys()) == {"H1", "H2", "H3"}
 
     for expected in ["H1", "H2", "H3"]:
-
-        assert set(
-            matrix[expected].keys()
-        ) == {
+        assert set(matrix[expected].keys()) == {
             "H1",
             "H2",
             "H3",
@@ -107,16 +77,11 @@ def test_confusion_matrix():
 
 
 def test_baseline_accuracy():
-
     evaluator = CloudScientistEvaluator()
-
-    cases = evaluator.load_cases(
-        str(get_dataset_path())
-    )
+    cases = evaluator.load_cases(str(get_dataset_path()))
 
     summary = evaluator.evaluate(cases)
 
-    # Our controlled baseline should solve
-    # all three known scenarios.
-
+    # Retain the controlled-baseline expectation for the
+    # current synthetic evaluation dataset.
     assert summary.accuracy == 1.0
