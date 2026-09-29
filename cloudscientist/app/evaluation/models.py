@@ -23,6 +23,11 @@ class EvaluationSummary(BaseModel):
     average_confidence: float
     correct_average_confidence: float
     incorrect_average_confidence: float
+
     per_hypothesis_accuracy: Dict[str, float]
+    per_category_precision: Dict[str, float]
+    per_category_recall: Dict[str, float]
+    per_category_f1: Dict[str, float]
+
     confusion_matrix: Dict[str, Dict[str, int]]
     results: List[EvaluationResult]

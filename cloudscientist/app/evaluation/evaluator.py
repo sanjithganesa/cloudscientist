@@ -1,8 +1,7 @@
 
 import json
-from pathlib import Path
-from typing import Dict, List
 from types import SimpleNamespace
+from typing import Dict, List
 
 from app.agents.evidence_agent import EvidenceAgent
 from app.agents.investigator import InvestigatorAgent
@@ -12,6 +11,78 @@ from app.evaluation.models import (
     EvaluationSummary,
 )
 from app.models.incident import Incident, sanitize_incident
+
+
+def calculate_classification_metrics(
+    confusion_matrix: Dict[str, Dict[str, int]],
+    categories: List[str],
+) -> tuple[Dict[str, float], Dict[str, float], Dict[str, float]]:
+    """Calculate per-category precision, recall, and F1-score."""
+
+    precision_by_category: Dict[str, float] = {}
+    recall_by_category: Dict[str, float] = {}
+    f1_by_category: Dict[str, float] = {}
+
+    for category in categories:
+        true_positives = confusion_matrix[category][category]
+
+        false_positives = sum(
+            confusion_matrix[actual][category]
+            for actual in categories
+            if actual != category
+        )
+
+        false_negatives = sum(
+            confusion_matrix[category][predicted]
+            for predicted in categories
+            if predicted != category
+        )
+
+        precision = (
+            true_positives / (true_positives + false_positives)
+            if true_positives + false_positives
+            else 0.0
+        )
+
+        recall = (
+            true_positives / (true_positives + false_negatives)
+            if true_positives + false_negatives
+            else 0.0
+        )
+
+        f1 = (
+            2 * precision * recall / (precision + recall)
+            if precision + recall
+            else 0.0
+        )
+
+        precision_by_category[category] = round(precision, 4)
+        recall_by_category[category] = round(recall, 4)
+        f1_by_category[category] = round(f1, 4)
+
+    return precision_by_category, recall_by_category, f1_by_category
+
+
+def build_confusion_matrix(
+    results: list,
+    categories: List[str],
+    expected_attribute: str,
+    predicted_attribute: str,
+) -> Dict[str, Dict[str, int]]:
+    """Build a confusion matrix for the specified result attributes."""
+
+    matrix = {
+        actual: {predicted: 0 for predicted in categories}
+        for actual in categories
+    }
+
+    for result in results:
+        actual = getattr(result, expected_attribute)
+        predicted = getattr(result, predicted_attribute)
+        matrix[actual][predicted] += 1
+
+    return matrix
+
 
 class InvestigatorEvaluator:
     """Evaluate investigations using semantic root-cause categories."""
@@ -32,10 +103,16 @@ class InvestigatorEvaluator:
         results: List[EvaluationResult] = []
 
         for incident in incidents:
-            # Collect simulated evidence before removing simulator ground truth.
+            if incident.incident_id not in expected_categories:
+                raise ValueError(
+                    "Missing expected category for incident "
+                    f"{incident.incident_id!r}"
+                )
+
+            # Collect evidence before removing simulator ground truth.
             evidence = self.evidence_agent.collect(incident)
 
-            # The investigator must not receive the simulator scenario.
+            # Prevent the investigator from receiving simulator ground truth.
             safe_incident = sanitize_incident(incident)
 
             investigation = self.investigator.investigate(
@@ -50,70 +127,73 @@ class InvestigatorEvaluator:
                 explanation=" ".join(primary.reasoning),
             )
 
-            expected_category = expected_categories[
-                incident.incident_id
-            ]
-
-            correct = predicted_category == expected_category
+            expected_category = expected_categories[incident.incident_id]
+            normalized_prediction = predicted_category or "unknown"
 
             results.append(
                 EvaluationResult(
                     incident_id=incident.incident_id,
                     expected_root_cause_category=expected_category,
-                    predicted_root_cause_category=(
-                        predicted_category or "unknown"
-                    ),
+                    predicted_root_cause_category=normalized_prediction,
                     confidence=primary.confidence,
-                    correct=correct,
+                    correct=normalized_prediction == expected_category,
                 )
             )
 
         total_cases = len(results)
-        correct_cases = sum(r.correct for r in results)
+        correct_cases = sum(result.correct for result in results)
 
-        accuracy = correct_cases / total_cases if total_cases else 0.0
+        accuracy = (
+            correct_cases / total_cases
+            if total_cases
+            else 0.0
+        )
 
-        confidences = [r.confidence for r in results]
+        confidences = [result.confidence for result in results]
         correct_confidences = [
-            r.confidence for r in results if r.correct
+            result.confidence for result in results if result.correct
         ]
         incorrect_confidences = [
-            r.confidence for r in results if not r.correct
+            result.confidence for result in results if not result.correct
         ]
 
         categories = sorted(
             {
-                r.expected_root_cause_category for r in results
+                result.expected_root_cause_category
+                for result in results
             }
             | {
-                r.predicted_root_cause_category for r in results
+                result.predicted_root_cause_category
+                for result in results
             }
         )
 
-        confusion_matrix = {
-            expected: {predicted: 0 for predicted in categories}
-            for expected in categories
-        }
+        confusion_matrix = build_confusion_matrix(
+            results,
+            categories,
+            "expected_root_cause_category",
+            "predicted_root_cause_category",
+        )
 
-        for result in results:
-            confusion_matrix[
-                result.expected_root_cause_category
-            ][
-                result.predicted_root_cause_category
-            ] += 1
+        precision, recall, f1 = calculate_classification_metrics(
+            confusion_matrix,
+            categories,
+        )
 
         per_category_accuracy = {}
 
         for category in categories:
             category_results = [
-                r for r in results
-                if r.expected_root_cause_category == category
+                result
+                for result in results
+                if result.expected_root_cause_category == category
             ]
 
             if category_results:
-                per_category_accuracy[category] = (
-                    sum(r.correct for r in category_results)
-                    / len(category_results)
+                per_category_accuracy[category] = round(
+                    sum(result.correct for result in category_results)
+                    / len(category_results),
+                    4,
                 )
 
         return EvaluationSummary(
@@ -126,27 +206,27 @@ class InvestigatorEvaluator:
             ),
             correct_average_confidence=round(
                 sum(correct_confidences) / len(correct_confidences)
-                if correct_confidences else 0.0,
+                if correct_confidences
+                else 0.0,
                 4,
             ),
             incorrect_average_confidence=round(
                 sum(incorrect_confidences) / len(incorrect_confidences)
-                if incorrect_confidences else 0.0,
+                if incorrect_confidences
+                else 0.0,
                 4,
             ),
             per_hypothesis_accuracy=per_category_accuracy,
+            per_category_precision=precision,
+            per_category_recall=recall,
+            per_category_f1=f1,
             confusion_matrix=confusion_matrix,
             results=results,
         )
 
 
 class CloudScientistEvaluator:
-    """
-    Backward-compatible evaluator for the existing H1/H2/H3 tests.
-
-    This class loads the legacy dataset and evaluates the deterministic
-    investigator. It does not replace the semantic evaluator above.
-    """
+    """Backward-compatible evaluator for legacy H1/H2/H3 tests."""
 
     def __init__(self):
         self.evidence_agent = EvidenceAgent()
@@ -156,16 +236,15 @@ class CloudScientistEvaluator:
         with open(dataset_path, "r", encoding="utf-8") as file:
             cases = json.load(file)
 
-        # Support the current semantic-category dataset.
+        category_to_id = {
+            "connection_pool_exhaustion": "H1",
+            "database_cpu_saturation": "H2",
+            "deployment_failure": "H3",
+        }
+
         for case in cases:
             if "expected_root_cause" not in case:
                 category = case.get("expected_root_cause_category")
-
-                category_to_id = {
-                    "connection_pool_exhaustion": "H1",
-                    "database_cpu_saturation": "H2",
-                    "deployment_failure": "H3",
-                }
 
                 if category in category_to_id:
                     case["expected_root_cause"] = category_to_id[category]
@@ -176,16 +255,11 @@ class CloudScientistEvaluator:
         results = []
 
         for case in cases:
-            # Legacy dataset cases are expected to contain an incident
-            # payload and an H1/H2/H3 expected_root_cause label.
             incident_data = case.get("incident", case)
-
             incident = Incident(**incident_data)
 
-            # Collect simulated evidence before removing simulator ground truth.
+            # Collect evidence before sanitizing the incident.
             evidence = self.evidence_agent.collect(incident)
-
-            # The investigator must not receive the simulator scenario.
             safe_incident = sanitize_incident(incident)
 
             investigation = self.investigator.investigate(
@@ -195,7 +269,6 @@ class CloudScientistEvaluator:
 
             root_cause = investigation.root_cause
             predicted = self._legacy_hypothesis_label(root_cause)
-
             expected = case["expected_root_cause"]
 
             results.append(
@@ -211,7 +284,6 @@ class CloudScientistEvaluator:
         total = len(results)
         correct_results = [r for r in results if r.correct]
         incorrect_results = [r for r in results if not r.correct]
-
         correct_count = len(correct_results)
 
         categories = sorted(
@@ -219,31 +291,35 @@ class CloudScientistEvaluator:
             | {r.predicted_root_cause for r in results}
         )
 
-        confusion_matrix = {
-            expected: {predicted: 0 for predicted in categories}
-            for expected in categories
-        }
+        confusion_matrix = build_confusion_matrix(
+            results,
+            categories,
+            "expected_root_cause",
+            "predicted_root_cause",
+        )
 
-        for result in results:
-            confusion_matrix[result.expected_root_cause][
-                result.predicted_root_cause
-            ] += 1
+        precision, recall, f1 = calculate_classification_metrics(
+            confusion_matrix,
+            categories,
+        )
 
         per_hypothesis_accuracy = {}
 
         for category in categories:
             category_results = [
-                r for r in results
-                if r.expected_root_cause == category
+                result
+                for result in results
+                if result.expected_root_cause == category
             ]
 
             if category_results:
-                per_hypothesis_accuracy[category] = (
-                    sum(r.correct for r in category_results)
-                    / len(category_results)
+                per_hypothesis_accuracy[category] = round(
+                    sum(result.correct for result in category_results)
+                    / len(category_results),
+                    4,
                 )
 
-        confidences = [r.confidence for r in results]
+        confidences = [result.confidence for result in results]
 
         return SimpleNamespace(
             total_cases=total,
@@ -253,35 +329,35 @@ class CloudScientistEvaluator:
                 sum(confidences) / total if total else 0.0
             ),
             correct_average_confidence=(
-                sum(r.confidence for r in correct_results)
+                sum(result.confidence for result in correct_results)
                 / len(correct_results)
-                if correct_results else 0.0
+                if correct_results
+                else 0.0
             ),
             incorrect_average_confidence=(
-                sum(r.confidence for r in incorrect_results)
+                sum(result.confidence for result in incorrect_results)
                 / len(incorrect_results)
-                if incorrect_results else 0.0
+                if incorrect_results
+                else 0.0
             ),
             per_hypothesis_accuracy=per_hypothesis_accuracy,
+            per_category_precision=precision,
+            per_category_recall=recall,
+            per_category_f1=f1,
             confusion_matrix=confusion_matrix,
             results=results,
         )
 
-    
     @staticmethod
     def _legacy_hypothesis_label(root_cause) -> str:
         """Map a predicted root cause to the legacy H1/H2/H3 label."""
 
-        # First, use an explicit hypothesis ID if available.
         hypothesis_id = getattr(root_cause, "hypothesis_id", None)
 
         if hypothesis_id in {"H1", "H2", "H3"}:
             return hypothesis_id
 
-        # Otherwise, classify the predicted title and reasoning.
-        title = str(
-            getattr(root_cause, "primary_hypothesis", "")
-        )
+        title = str(getattr(root_cause, "primary_hypothesis", ""))
         reasoning = getattr(root_cause, "reasoning", [])
         explanation = " ".join(str(item) for item in reasoning)
 
@@ -296,29 +372,37 @@ class CloudScientistEvaluator:
         if category in category_to_id:
             return category_to_id[category]
 
-        # Fallback for known legacy hypothesis titles.
         text = f"{title} {explanation}".lower()
 
-        if any(term in text for term in (
-            "deployment",
-            "configuration error",
-            "configuration failure",
-            "misconfiguration",
-        )):
+        if any(
+            term in text
+            for term in (
+                "deployment",
+                "configuration error",
+                "configuration failure",
+                "misconfiguration",
+            )
+        ):
             return "H3"
 
-        if any(term in text for term in (
-            "connection pool",
-            "connection exhaustion",
-            "connection leak",
-        )):
+        if any(
+            term in text
+            for term in (
+                "connection pool",
+                "connection exhaustion",
+                "connection leak",
+            )
+        ):
             return "H1"
 
-        if any(term in text for term in (
-            "database cpu",
-            "cpu saturation",
-            "database resource saturation",
-        )):
+        if any(
+            term in text
+            for term in (
+                "database cpu",
+                "cpu saturation",
+                "database resource saturation",
+            )
+        ):
             return "H2"
 
         return "unknown"
