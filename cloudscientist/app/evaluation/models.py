@@ -5,13 +5,13 @@ from pydantic import BaseModel
 
 class EvaluationCase(BaseModel):
     incident_id: str
-    expected_root_cause: str
+    expected_root_cause_category: str
 
 
 class EvaluationResult(BaseModel):
     incident_id: str
-    expected_root_cause: str
-    predicted_root_cause: str
+    expected_root_cause_category: str
+    predicted_root_cause_category: str
     confidence: float
     correct: bool
 
