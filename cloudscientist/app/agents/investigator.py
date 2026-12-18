@@ -316,6 +316,8 @@ class InvestigatorAgent:
                     "all database connections are in use",
                     "too many connections",
                     "connection pool exhausted",
+                    "connection acquisition failure",
+                    "connection acquisition failures",
                 )
             ):
                 pool_supporting.append(

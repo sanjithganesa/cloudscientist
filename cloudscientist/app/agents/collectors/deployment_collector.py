@@ -31,7 +31,7 @@ class DeploymentCollector:
         # observed telemetry.
         #
 
-        if profile:
+        if incident.evidence_profile is not None:
 
             deployment = profile.get("deployment")
 

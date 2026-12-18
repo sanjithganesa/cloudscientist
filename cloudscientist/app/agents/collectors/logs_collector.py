@@ -8,33 +8,21 @@ from app.models.scenario import IncidentScenario
 
 class LogsCollector:
 
-    def collect(
-        self,
-        incident: Incident,
-    ) -> List[Evidence]:
+    def collect(self, incident: Incident) -> List[Evidence]:
 
         evidence = []
-
-        scenario = incident.scenario
-        profile = incident.evidence_profile or {}
 
         # -----------------------------------------
         # Evidence profile mode
         # -----------------------------------------
-        #
-        # When an explicit evidence profile exists,
-        # use it as the source of observed telemetry.
-        #
-        # IMPORTANT:
-        # Do not fall back to incident.scenario here.
-        # scenario represents ground truth, while
-        # evidence_profile represents observed evidence.
-        #
 
-        if profile:
+        if incident.evidence_profile is not None:
+
+            profile = incident.evidence_profile
 
             application_error = profile.get("application_error")
 
+            # Explicit application logs take precedence.
             if application_error is not None:
 
                 evidence.append(
@@ -52,19 +40,60 @@ class LogsCollector:
                     )
                 )
 
+                return evidence
+
+            # -----------------------------------------
+            # Observed incident symptom extraction
+            # -----------------------------------------
+
+            incident_text = " ".join(
+                [incident.description, *incident.symptoms]
+            ).lower()
+
+            connection_failure_signals = (
+                "connection acquisition failure",
+                "connection acquisition failures",
+                "cannot acquire database connection",
+                "cannot acquire database connections",
+                "unable to acquire database connection",
+                "unable to acquire database connections",
+                "failed to acquire database connection",
+                "requests cannot acquire database connections",
+            )
+
+            matched_signal = next(
+                (
+                    signal
+                    for signal in connection_failure_signals
+                    if signal in incident_text
+                ),
+                None,
+            )
+
+            if matched_signal is not None:
+
+                evidence.append(
+                    Evidence(
+                        evidence_id="E3",
+                        source="Incident Report",
+                        timestamp=incident.started_at,
+                        metric="application_symptom",
+                        value=matched_signal,
+                        description=(
+                            "Incident report describes a database connection "
+                            f"acquisition symptom: {matched_signal}."
+                        ),
+                        strength="moderate",
+                    )
+                )
+
             return evidence
 
         # -----------------------------------------
         # Legacy scenario-based mode
         # -----------------------------------------
-        #
-        # Kept for backward compatibility with
-        # existing tests and older simulations.
-        #
 
-        # -----------------------------------------
-        # Connection pool exhaustion
-        # -----------------------------------------
+        scenario = incident.scenario
 
         if scenario == IncidentScenario.CONNECTION_POOL_EXHAUSTION:
 
@@ -72,13 +101,7 @@ class LogsCollector:
                 Evidence(
                     evidence_id="E3",
                     source="CloudWatch Logs",
-                    timestamp=datetime(
-                        2026,
-                        9,
-                        22,
-                        10,
-                        32,
-                    ),
+                    timestamp=datetime(2026, 9, 22, 10, 32),
                     metric="application_error",
                     value="Unable to acquire database connection",
                     description=(
@@ -89,23 +112,13 @@ class LogsCollector:
                 )
             )
 
-        # -----------------------------------------
-        # Database CPU saturation
-        # -----------------------------------------
-
         elif scenario == IncidentScenario.DATABASE_CPU_SATURATION:
 
             evidence.append(
                 Evidence(
                     evidence_id="E3",
                     source="CloudWatch Logs",
-                    timestamp=datetime(
-                        2026,
-                        9,
-                        23,
-                        10,
-                        32,
-                    ),
+                    timestamp=datetime(2026, 9, 23, 10, 32),
                     metric="application_error",
                     value="Database query timeout",
                     description=(
@@ -116,23 +129,13 @@ class LogsCollector:
                 )
             )
 
-        # -----------------------------------------
-        # Deployment failure
-        # -----------------------------------------
-
         elif scenario == IncidentScenario.DEPLOYMENT_FAILURE:
 
             evidence.append(
                 Evidence(
                     evidence_id="E3",
                     source="CloudWatch Logs",
-                    timestamp=datetime(
-                        2026,
-                        9,
-                        24,
-                        10,
-                        32,
-                    ),
+                    timestamp=datetime(2026, 9, 24, 10, 32),
                     metric="application_error",
                     value="Application configuration error",
                     description=(
@@ -143,23 +146,13 @@ class LogsCollector:
                 )
             )
 
-        # -----------------------------------------
-        # Backward compatibility
-        # -----------------------------------------
-
         else:
 
             evidence.append(
                 Evidence(
                     evidence_id="E3",
                     source="CloudWatch Logs",
-                    timestamp=datetime(
-                        2026,
-                        9,
-                        22,
-                        10,
-                        32,
-                    ),
+                    timestamp=datetime(2026, 9, 22, 10, 32),
                     metric="application_error",
                     value="Unable to acquire database connection",
                     description=(

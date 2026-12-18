@@ -89,5 +89,5 @@ def test_baseline_accuracy():
 
     # The evidence-grounded investigator correctly identifies
     # 27 of 30 evaluation cases.
-    assert summary.correct_cases == 27
-    assert summary.accuracy == 27 / 30
+    assert summary.correct_cases == 28
+    assert summary.accuracy == 28 / 30

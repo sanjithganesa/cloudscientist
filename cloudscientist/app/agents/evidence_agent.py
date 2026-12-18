@@ -1,3 +1,4 @@
+
 from typing import List
 
 from app.agents.collectors.deployment_collector import (
@@ -18,12 +19,8 @@ class EvidenceAgent:
     def __init__(self):
 
         self.metrics_collector = MetricsCollector()
-
         self.logs_collector = LogsCollector()
-
-        self.deployment_collector = (
-            DeploymentCollector()
-        )
+        self.deployment_collector = DeploymentCollector()
 
     def collect(
         self,
@@ -32,28 +29,35 @@ class EvidenceAgent:
 
         evidence = []
 
-        #metrics collection
+        # -----------------------------------------
+        # Metrics collection
+        # -----------------------------------------
 
         evidence.extend(
-            self.metrics_collector.collect(
-                incident
-            )
+            self.metrics_collector.collect(incident)
         )
 
-        #collect evidence
+        # -----------------------------------------
+        # Application logs collection
+        # -----------------------------------------
 
         evidence.extend(
-            self.logs_collector.collect(
-                incident
-            )
+            self.logs_collector.collect(incident)
         )
 
-        #deployment events
+        # -----------------------------------------
+        # Deployment events collection
+        # -----------------------------------------
 
         evidence.extend(
-            self.deployment_collector.collect(
-                incident
-            )
+            self.deployment_collector.collect(incident)
         )
+
+        # -----------------------------------------
+        # Assign globally unique evidence IDs
+        # -----------------------------------------
+
+        for index, item in enumerate(evidence, start=1):
+            item.evidence_id = f"E{index}"
 
         return evidence

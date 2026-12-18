@@ -1,3 +1,4 @@
+
 from datetime import datetime
 from typing import List
 
@@ -22,7 +23,7 @@ class MetricsCollector:
         # Profile-based simulated telemetry
         # -----------------------------------------
 
-        if profile:
+        if incident.evidence_profile is not None:
 
             database_connections = profile.get(
                 "database_connections"
@@ -32,6 +33,15 @@ class MetricsCollector:
                 "database_cpu"
             )
 
+            database_active_connections = profile.get(
+                "database_active_connections"
+            )
+
+            database_max_connections = profile.get(
+                "database_max_connections"
+            )
+
+            # Database connections
             if database_connections is not None:
 
                 evidence.append(
@@ -49,6 +59,7 @@ class MetricsCollector:
                     )
                 )
 
+            # Database CPU
             if database_cpu is not None:
 
                 evidence.append(
@@ -66,6 +77,42 @@ class MetricsCollector:
                     )
                 )
 
+            # Active database connections
+            if database_active_connections is not None:
+
+                evidence.append(
+                    Evidence(
+                        evidence_id="E3",
+                        source="CloudWatch",
+                        timestamp=incident.started_at,
+                        metric="database_active_connections",
+                        value=database_active_connections,
+                        description=(
+                            "Active database connections "
+                            f"reported at {database_active_connections}."
+                        ),
+                        strength="strong",
+                    )
+                )
+
+            # Maximum database connections
+            if database_max_connections is not None:
+
+                evidence.append(
+                    Evidence(
+                        evidence_id="E4",
+                        source="CloudWatch",
+                        timestamp=incident.started_at,
+                        metric="database_max_connections",
+                        value=database_max_connections,
+                        description=(
+                            "Maximum database connection capacity "
+                            f"reported at {database_max_connections}."
+                        ),
+                        strength="strong",
+                    )
+                )
+
             return evidence
 
         # -----------------------------------------
@@ -78,13 +125,7 @@ class MetricsCollector:
                 Evidence(
                     evidence_id="E1",
                     source="CloudWatch",
-                    timestamp=datetime(
-                        2026,
-                        9,
-                        22,
-                        10,
-                        32,
-                    ),
+                    timestamp=datetime(2026, 9, 22, 10, 32),
                     metric="database_connections",
                     value=495,
                     description=(
@@ -99,13 +140,7 @@ class MetricsCollector:
                 Evidence(
                     evidence_id="E2",
                     source="CloudWatch",
-                    timestamp=datetime(
-                        2026,
-                        9,
-                        22,
-                        10,
-                        32,
-                    ),
+                    timestamp=datetime(2026, 9, 22, 10, 32),
                     metric="database_cpu",
                     value=42,
                     description=(
@@ -126,13 +161,7 @@ class MetricsCollector:
                 Evidence(
                     evidence_id="E1",
                     source="CloudWatch",
-                    timestamp=datetime(
-                        2026,
-                        9,
-                        23,
-                        10,
-                        32,
-                    ),
+                    timestamp=datetime(2026, 9, 23, 10, 32),
                     metric="database_connections",
                     value=180,
                     description=(
@@ -147,13 +176,7 @@ class MetricsCollector:
                 Evidence(
                     evidence_id="E2",
                     source="CloudWatch",
-                    timestamp=datetime(
-                        2026,
-                        9,
-                        23,
-                        10,
-                        32,
-                    ),
+                    timestamp=datetime(2026, 9, 23, 10, 32),
                     metric="database_cpu",
                     value=94,
                     description=(
@@ -174,13 +197,7 @@ class MetricsCollector:
                 Evidence(
                     evidence_id="E1",
                     source="CloudWatch",
-                    timestamp=datetime(
-                        2026,
-                        9,
-                        24,
-                        10,
-                        32,
-                    ),
+                    timestamp=datetime(2026, 9, 24, 10, 32),
                     metric="database_connections",
                     value=70,
                     description=(
@@ -195,13 +212,7 @@ class MetricsCollector:
                 Evidence(
                     evidence_id="E2",
                     source="CloudWatch",
-                    timestamp=datetime(
-                        2026,
-                        9,
-                        24,
-                        10,
-                        32,
-                    ),
+                    timestamp=datetime(2026, 9, 24, 10, 32),
                     metric="database_cpu",
                     value=45,
                     description=(
@@ -222,13 +233,7 @@ class MetricsCollector:
                 Evidence(
                     evidence_id="E1",
                     source="CloudWatch",
-                    timestamp=datetime(
-                        2026,
-                        9,
-                        22,
-                        10,
-                        32,
-                    ),
+                    timestamp=datetime(2026, 9, 22, 10, 32),
                     metric="database_connections",
                     value=495,
                     description=(
@@ -243,13 +248,7 @@ class MetricsCollector:
                 Evidence(
                     evidence_id="E2",
                     source="CloudWatch",
-                    timestamp=datetime(
-                        2026,
-                        9,
-                        22,
-                        10,
-                        32,
-                    ),
+                    timestamp=datetime(2026, 9, 22, 10, 32),
                     metric="database_cpu",
                     value=42,
                     description=(
