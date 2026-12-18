@@ -1,0 +1,61 @@
+
+============================================================
+CloudScientist Evaluation
+============================================================
+Total cases:          30
+Correct cases:        27
+Accuracy:             90.00%
+Average confidence:   18.83%
+Correct confidence:   20.93%
+Incorrect confidence: 0.00%
+
+------------------------------------------------------------
+Per-Hypothesis Accuracy
+------------------------------------------------------------
+H1: 70.00%
+H2: 100.00%
+H3: 100.00%
+
+------------------------------------------------------------
+Confusion Matrix
+------------------------------------------------------------
+Expected    H1      H2      H3
+H1          7       0       0
+H2          0       10      0
+H3          0       0       10
+
+------------------------------------------------------------
+Individual Results
+------------------------------------------------------------
+PASS | EVAL-001 | expected=H1 | predicted=H1 | confidence=0.65
+PASS | EVAL-002 | expected=H2 | predicted=H2 | confidence=0.25
+PASS | EVAL-003 | expected=H3 | predicted=H3 | confidence=0.00
+PASS | EVAL-004 | expected=H1 | predicted=H1 | confidence=0.65
+PASS | EVAL-005 | expected=H1 | predicted=H1 | confidence=0.65
+PASS | EVAL-006 | expected=H2 | predicted=H2 | confidence=0.25
+PASS | EVAL-007 | expected=H2 | predicted=H2 | confidence=0.25
+PASS | EVAL-008 | expected=H3 | predicted=H3 | confidence=0.00
+PASS | EVAL-009 | expected=H3 | predicted=H3 | confidence=0.00
+FAIL | EVAL-010 | expected=H1 | predicted=insufficient_evidence | confidence=0.00
+PASS | EVAL-011 | expected=H2 | predicted=H2 | confidence=0.25
+PASS | EVAL-012 | expected=H3 | predicted=H3 | confidence=0.00
+FAIL | EVAL-013 | expected=H1 | predicted=insufficient_evidence | confidence=0.00
+PASS | EVAL-014 | expected=H2 | predicted=H2 | confidence=0.25
+PASS | EVAL-015 | expected=H3 | predicted=H3 | confidence=0.00
+PASS | EVAL-016 | expected=H1 | predicted=H1 | confidence=0.30
+PASS | EVAL-017 | expected=H1 | predicted=H1 | confidence=0.30
+PASS | EVAL-018 | expected=H1 | predicted=H1 | confidence=0.30
+PASS | EVAL-019 | expected=H2 | predicted=H2 | confidence=0.25
+PASS | EVAL-020 | expected=H2 | predicted=H2 | confidence=0.25
+PASS | EVAL-021 | expected=H2 | predicted=H2 | confidence=0.25
+PASS | EVAL-022 | expected=H3 | predicted=H3 | confidence=0.00
+PASS | EVAL-023 | expected=H3 | predicted=H3 | confidence=0.00
+PASS | EVAL-024 | expected=H3 | predicted=H3 | confidence=0.00
+FAIL | EVAL-025 | expected=H1 | predicted=insufficient_evidence | confidence=0.00
+PASS | EVAL-026 | expected=H2 | predicted=H2 | confidence=0.25
+PASS | EVAL-027 | expected=H3 | predicted=H3 | confidence=0.00
+PASS | EVAL-028 | expected=H1 | predicted=H1 | confidence=0.30
+PASS | EVAL-029 | expected=H2 | predicted=H2 | confidence=0.25
+PASS | EVAL-030 | expected=H3 | predicted=H3 | confidence=0.00
+============================================================
+

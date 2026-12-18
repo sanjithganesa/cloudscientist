@@ -1,4 +1,4 @@
-from typing import List
+from typing import List, Literal
 
 from pydantic import BaseModel, Field
 
@@ -13,6 +13,11 @@ class RootCauseAnalysis(BaseModel):
         ge=0.0,
         le=1.0,
     )
+
+    evidence_sufficiency: Literal[
+        "sufficient",
+        "insufficient",
+    ]
 
     reasoning: List[str]
 

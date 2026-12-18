@@ -16,6 +16,57 @@ class MetricsCollector:
         evidence = []
 
         scenario = incident.scenario
+        profile = incident.evidence_profile or {}
+
+        # -----------------------------------------
+        # Profile-based simulated telemetry
+        # -----------------------------------------
+
+        if profile:
+
+            database_connections = profile.get(
+                "database_connections"
+            )
+
+            database_cpu = profile.get(
+                "database_cpu"
+            )
+
+            if database_connections is not None:
+
+                evidence.append(
+                    Evidence(
+                        evidence_id="E1",
+                        source="CloudWatch",
+                        timestamp=incident.started_at,
+                        metric="database_connections",
+                        value=database_connections,
+                        description=(
+                            "Database connections "
+                            f"reported at {database_connections}."
+                        ),
+                        strength="strong",
+                    )
+                )
+
+            if database_cpu is not None:
+
+                evidence.append(
+                    Evidence(
+                        evidence_id="E2",
+                        source="CloudWatch",
+                        timestamp=incident.started_at,
+                        metric="database_cpu",
+                        value=database_cpu,
+                        description=(
+                            "Database CPU utilization "
+                            f"was {database_cpu}%."
+                        ),
+                        strength="strong",
+                    )
+                )
+
+            return evidence
 
         # -----------------------------------------
         # Connection pool exhaustion

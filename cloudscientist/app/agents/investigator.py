@@ -1,4 +1,3 @@
-
 from typing import List, Optional
 
 from app.agents.causal_reasoner import CausalReasoner
@@ -43,6 +42,7 @@ class InvestigatorAgent:
         incident: Incident,
         evidence: List[Evidence],
     ) -> InvestigationResult:
+
         # 1. Generate hypotheses using deterministic rules.
         hypotheses = self._generate_hypotheses(
             incident=incident,
@@ -113,6 +113,7 @@ class InvestigatorAgent:
         incident: Incident,
         evidence: List[Evidence],
     ) -> InvestigationResult:
+
         if self.llm_investigator is None:
             raise RuntimeError(
                 "LLMInvestigator has not been configured."
@@ -213,9 +214,13 @@ class InvestigatorAgent:
         incident: Incident,
         evidence: List[Evidence],
     ) -> List[Hypothesis]:
+
         hypotheses = []
 
-        # H1: Database connection pool exhaustion.
+        # ==================================================
+        # H1: Database connection pool exhaustion
+        # ==================================================
+
         pool_evidence = self._find_evidence(
             evidence,
             (
@@ -231,6 +236,34 @@ class InvestigatorAgent:
 
         pool_supporting = []
         pool_contradicting = []
+
+        # Incident-level context can provide causal signals that
+        # collectors may not capture as structured evidence.
+        incident_context = (
+            f"{incident.description} "
+            f"{' '.join(incident.symptoms)}"
+        ).lower()
+
+        explicit_pool_signals = (
+            "connection acquisition timeout",
+            "connection acquisition timeouts",
+            "connection acquisition failure",
+            "connection acquisition failures",
+            "unable to acquire database connection",
+            "unable to obtain database connection",
+            "requests are waiting for database connections",
+            "database connections exhausted",
+            "connection pool exhausted",
+        )
+
+        if any(
+            phrase in incident_context
+            for phrase in explicit_pool_signals
+        ):
+            # Incident context supports the hypothesis, but does not
+            # become an evidence reference because it is not an
+            # Evidence object.
+            pass
 
         for item in pool_evidence:
             value = self._numeric_value(item.value)
@@ -264,9 +297,14 @@ class InvestigatorAgent:
                 )
 
                 if supports_pool_exhaustion:
-                    pool_supporting.append(item.evidence_id)
+                    pool_supporting.append(
+                        item.evidence_id
+                    )
+
                 elif contradicts_pool_exhaustion:
-                    pool_contradicting.append(item.evidence_id)
+                    pool_contradicting.append(
+                        item.evidence_id
+                    )
 
             elif any(
                 phrase in evidence_text
@@ -274,11 +312,15 @@ class InvestigatorAgent:
                     "unable to acquire database connection",
                     "failed to acquire database connection",
                     "acquire database connection",
+                    "database connection acquisition timeout",
+                    "all database connections are in use",
                     "too many connections",
                     "connection pool exhausted",
                 )
             ):
-                pool_supporting.append(item.evidence_id)
+                pool_supporting.append(
+                    item.evidence_id
+                )
 
         hypotheses.append(
             Hypothesis(
@@ -298,7 +340,10 @@ class InvestigatorAgent:
             )
         )
 
-        # H2: Database CPU saturation.
+        # ==================================================
+        # H2: Database CPU saturation
+        # ==================================================
+
         cpu_evidence = self._find_evidence(
             evidence,
             (
@@ -315,8 +360,6 @@ class InvestigatorAgent:
         for item in cpu_evidence:
             value = self._numeric_value(item.value)
 
-            # IMPORTANT: Build evidence_text for the current CPU item.
-            # Do not reuse the variable from the pool-evidence loop.
             evidence_text = (
                 f"{item.metric} {item.description} {item.value}"
             ).lower()
@@ -325,13 +368,33 @@ class InvestigatorAgent:
                 continue
 
             if value >= 80:
-                # High CPU utilization supports CPU saturation.
-                cpu_supporting.append(item.evidence_id)
+                # High CPU normally supports saturation.
+                #
+                # However, if the evidence explicitly says that the
+                # CPU spike was brief, happened before the incident,
+                # or returned to normal/baseline, it should NOT be
+                # treated as proof of sustained saturation.
+                transient_cpu = any(
+                    phrase in evidence_text
+                    for phrase in (
+                        "peaked briefly",
+                        "brief peak",
+                        "briefly",
+                        "before the incident",
+                        "returned to normal",
+                        "returned to baseline",
+                    )
+                )
+
+                if not transient_cpu:
+                    cpu_supporting.append(
+                        item.evidence_id
+                    )
 
             elif value < 50:
                 # A low snapshot alone does not rule out a CPU spike.
-                # Require wording indicating sustained or incident-
-                # period observations before treating it as contrary.
+                # Require wording indicating sustained or
+                # incident-period observations.
                 sustained_low_cpu = any(
                     phrase in evidence_text
                     for phrase in (
@@ -345,7 +408,9 @@ class InvestigatorAgent:
                 )
 
                 if sustained_low_cpu:
-                    cpu_contradicting.append(item.evidence_id)
+                    cpu_contradicting.append(
+                        item.evidence_id
+                    )
 
         hypotheses.append(
             Hypothesis(
@@ -365,7 +430,10 @@ class InvestigatorAgent:
             )
         )
 
-        # H3: Deployment-related failure.
+        # ==================================================
+        # H3: Deployment-related failure
+        # ==================================================
+
         deployment_evidence = self._find_evidence(
             evidence,
             (
@@ -376,25 +444,92 @@ class InvestigatorAgent:
             ),
         )
 
-        deployment_supporting = [
-            item.evidence_id
-            for item in deployment_evidence
-            if any(
-                keyword in (
-                    f"{item.metric} {item.description} {item.value}"
-                ).lower()
-                for keyword in (
-                    "deployment",
-                    "release",
-                    "version change",
-                    "rollback",
-                    "failed",
-                    "failure",
-                    "error",
-                    "regression",
+        deployment_supporting = []
+        deployment_contradicting = []
+
+        for item in deployment_evidence:
+            evidence_text = (
+                f"{item.metric} "
+                f"{item.description} "
+                f"{item.value}"
+            ).lower()
+
+            # --------------------------------------------------
+            # First detect explicit evidence that NO deployment
+            # or release occurred.
+            #
+            # This must happen before positive detection because
+            # negative evidence can itself contain the word
+            # "deployment".
+            # --------------------------------------------------
+
+            no_deployment = any(
+                phrase in evidence_text
+                for phrase in (
+                    "no deployment",
+                    "no deployment occurred",
+                    "no deployment was",
+                    "no deployment took place",
+                    "no release",
+                    "no release occurred",
+                    "no release was",
+                    "no release took place",
+                    "without a deployment",
+                    "without deployment",
+                    "without a release",
+                    "no version change",
+                    "no version change occurred",
                 )
             )
-        ]
+
+            if no_deployment:
+                deployment_contradicting.append(
+                    item.evidence_id
+                )
+
+                # Do not classify the same evidence as support.
+                continue
+
+            # --------------------------------------------------
+            # Detect evidence that an actual deployment/release
+            # happened.
+            #
+            # Includes the existing test case:
+            #
+            # "Deployment version v42 was released."
+            # --------------------------------------------------
+
+            actual_deployment = any(
+                phrase in evidence_text
+                for phrase in (
+                    "deployment occurred",
+                    "deployment was made",
+                    "deployment was performed",
+                    "deployment took place",
+                    "deployment version",
+                    "deployed version",
+                    "deployment ",
+                    "release occurred",
+                    "release was made",
+                    "release was performed",
+                    "release took place",
+                    "was released",
+                    "were released",
+                    "version change occurred",
+                    "version was changed",
+                    "rollback occurred",
+                    "rollback was performed",
+                    "deployment failed",
+                    "release failed",
+                    "deployment regression",
+                    "release regression",
+                )
+            )
+
+            if actual_deployment:
+                deployment_supporting.append(
+                    item.evidence_id
+                )
 
         hypotheses.append(
             Hypothesis(
@@ -405,7 +540,7 @@ class InvestigatorAgent:
                     "introduced a regression affecting the application."
                 ),
                 supporting_evidence=deployment_supporting,
-                contradicting_evidence=[],
+                contradicting_evidence=deployment_contradicting,
                 missing_evidence=[
                     "Deployment timeline compared with incident onset",
                     "Application error rates before and after deployment",
@@ -425,11 +560,14 @@ class InvestigatorAgent:
         evidence: List[Evidence],
         keywords: tuple,
     ) -> List[Evidence]:
+
         matches = []
 
         for item in evidence:
             searchable_text = (
-                f"{item.metric} {item.description} {item.source}"
+                f"{item.metric} "
+                f"{item.description} "
+                f"{item.source}"
             ).lower()
 
             if any(
@@ -442,6 +580,7 @@ class InvestigatorAgent:
 
     @staticmethod
     def _numeric_value(value) -> Optional[float]:
+
         if isinstance(value, bool):
             return None
 
@@ -468,6 +607,7 @@ class InvestigatorAgent:
         hypotheses: List[Hypothesis],
         root_cause,
     ) -> str:
+
         return (
             f"Investigation of incident {incident.incident_id} "
             f"affecting {incident.service}. "

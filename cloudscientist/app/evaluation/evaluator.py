@@ -352,10 +352,13 @@ class CloudScientistEvaluator:
     def _legacy_hypothesis_label(root_cause) -> str:
         """Map a predicted root cause to the legacy H1/H2/H3 label."""
 
-        hypothesis_id = getattr(root_cause, "hypothesis_id", None)
+        hypothesis_id = getattr(root_cause, "primary_hypothesis_id", None)
 
         if hypothesis_id in {"H1", "H2", "H3"}:
             return hypothesis_id
+
+        if hypothesis_id == "NONE":
+            return "insufficient_evidence"
 
         title = str(getattr(root_cause, "primary_hypothesis", ""))
         reasoning = getattr(root_cause, "reasoning", [])

@@ -1,4 +1,3 @@
-
 import json
 from collections import defaultdict
 
@@ -28,7 +27,16 @@ def load_incidents():
 
 def classify_result(result):
     """Classify the selected root-cause hypothesis."""
+
     root_cause_id = result.root_cause.primary_hypothesis_id
+
+    # Explicit abstention when the investigator determines
+    # that the available evidence is insufficient.
+    if (
+        root_cause_id == "NONE"
+        and result.root_cause.evidence_sufficiency == "insufficient"
+    ):
+        return "insufficient_evidence", None
 
     selected = next(
         (
@@ -57,9 +65,18 @@ def print_selected_hypothesis(selected, evidence):
         return
 
     print(f"  Explanation: {selected.explanation}")
-    print(f"  Supporting evidence IDs: {selected.supporting_evidence}")
-    print(f"  Contradicting evidence IDs: {selected.contradicting_evidence}")
-    print(f"  Missing evidence IDs: {selected.missing_evidence}")
+    print(
+        f"  Supporting evidence IDs: "
+        f"{selected.supporting_evidence}"
+    )
+    print(
+        f"  Contradicting evidence IDs: "
+        f"{selected.contradicting_evidence}"
+    )
+    print(
+        f"  Missing evidence IDs: "
+        f"{selected.missing_evidence}"
+    )
 
     evidence_by_id = {
         item.evidence_id: item for item in evidence
@@ -106,8 +123,11 @@ def calculate_classification_metrics(rows, categories):
     Calculate per-category precision, recall, F1, and macro-F1.
 
     Only the actual root-cause categories contribute to macro-F1.
-    Predictions of 'unclassified' count as errors for the expected
-    category, rather than introducing an artificial fourth class.
+
+    Predictions such as 'unclassified' and
+    'insufficient_evidence' are treated as non-category predictions.
+    Therefore, they count as false negatives for the expected
+    category but are not introduced as artificial root-cause classes.
     """
     per_category = {}
 
@@ -196,12 +216,18 @@ def print_confusion_matrix(rows):
     """
     Print the expected-versus-predicted confusion matrix.
 
-    'unclassified' is retained as a prediction column so that
-    failed classifications are visible.
+    'unclassified' and 'insufficient_evidence' are retained as
+    prediction columns so that non-classification outcomes remain
+    visible without becoming root-cause categories.
     """
     expected_categories = sorted(ROOT_CAUSE_CATEGORIES)
+
     predicted_categories = sorted(
-        ROOT_CAUSE_CATEGORIES | {"unclassified"}
+        ROOT_CAUSE_CATEGORIES
+        | {
+            "insufficient_evidence",
+            "unclassified",
+        }
     )
 
     matrix = defaultdict(lambda: defaultdict(int))
@@ -210,7 +236,9 @@ def print_confusion_matrix(rows):
         matrix[row["expected"]][row["predicted"]] += 1
 
     print("  Confusion matrix (expected -> predicted):")
-    print(f"    Prediction columns: {predicted_categories}")
+    print(
+        f"    Prediction columns: {predicted_categories}"
+    )
 
     for expected_category in expected_categories:
         counts = {
@@ -218,7 +246,9 @@ def print_confusion_matrix(rows):
             for category in predicted_categories
         }
 
-        print(f"    {expected_category}: {counts}")
+        print(
+            f"    {expected_category}: {counts}"
+        )
 
 
 def print_evidence_quality_summary(metrics):
@@ -230,37 +260,50 @@ def print_evidence_quality_summary(metrics):
 
     print("  Aggregate evidence-reference quality:")
     print(f"    Cases checked: {checked}")
-    print(f"    Cases with valid references: {valid}/{checked}")
-    print(f"    Reference-validity rate: {valid_rate:.1%}")
+    print(
+        f"    Cases with valid references: "
+        f"{valid}/{checked}"
+    )
+    print(
+        f"    Reference-validity rate: "
+        f"{valid_rate:.1%}"
+    )
 
     print(
         f"    Unknown evidence references: "
         f"{metrics['unknown_references']}"
     )
+
     print(
         f"    Duplicate evidence references: "
         f"{metrics['duplicate_references']}"
     )
+
     print(
         f"    Overlapping support/contradiction references: "
         f"{metrics['overlapping_references']}"
     )
+
     print(
         f"    Total supporting references: "
         f"{metrics['supporting_references']}"
     )
+
     print(
         f"    Total contradicting references: "
         f"{metrics['contradicting_references']}"
     )
+
     print(
         f"    Total missing-evidence entries: "
         f"{metrics['missing_evidence_requests']}"
     )
+
     print(
         f"    Selected hypotheses without supporting evidence: "
         f"{metrics['hypotheses_without_support']}"
     )
+
     print(
         f"    Selected hypotheses without contradicting evidence: "
         f"{metrics['hypotheses_without_contradictions']}"
@@ -269,6 +312,7 @@ def print_evidence_quality_summary(metrics):
 
 def main():
     cases = load_incidents()
+
     evidence_agent = EvidenceAgent()
 
     deterministic_agent = InvestigatorAgent()
@@ -309,6 +353,7 @@ def main():
 
         # Both investigators receive the same sanitized incident.
         safe_incident = sanitize_incident(incident)
+
         assert safe_incident.scenario is None
 
         deterministic_result = deterministic_agent.investigate(
@@ -330,12 +375,32 @@ def main():
         print(f"Incident: {incident.incident_id}")
         print(f"Expected category: {expected}")
         print(
-            f"Investigator scenario field: {safe_incident.scenario}"
+            f"Investigator scenario field: "
+            f"{safe_incident.scenario}"
         )
 
         for system_name, result in results.items():
             predicted, selected = classify_result(result)
-            correct = predicted == expected
+
+            # Three-way evaluation:
+            #
+            # correct:
+            #     Investigator identified the expected category.
+            #
+            # insufficient_evidence:
+            #     Investigator explicitly abstained because
+            #     available evidence was insufficient.
+            #
+            # incorrect:
+            #     Investigator selected a different root cause.
+            if predicted == expected:
+                status = "correct"
+            elif predicted == "insufficient_evidence":
+                status = "insufficient_evidence"
+            else:
+                status = "incorrect"
+
+            correct = status == "correct"
 
             if selected is not None:
                 evidence_quality = evaluate_evidence_references(
@@ -366,86 +431,120 @@ def main():
                     "predicted": predicted,
                     "confidence": result.root_cause.confidence,
                     "correct": correct,
+                    "status": status,
                 }
             )
 
             metrics["evidence_checked"] += 1
+
             metrics["evidence_valid"] += int(
                 evidence_quality["references_valid"]
             )
+
             metrics["unknown_references"] += len(
                 evidence_quality["unknown_evidence_ids"]
             )
+
             metrics["duplicate_references"] += len(
                 evidence_quality["duplicate_evidence_ids"]
             )
+
             metrics["overlapping_references"] += len(
                 evidence_quality["overlapping_evidence_ids"]
             )
+
             metrics["supporting_references"] += (
                 evidence_quality["supporting_count"]
             )
+
             metrics["contradicting_references"] += (
                 evidence_quality["contradicting_count"]
             )
+
             metrics["missing_evidence_requests"] += (
                 evidence_quality["missing_count"]
             )
+
             metrics["hypotheses_without_support"] += int(
                 not evidence_quality["has_supporting_evidence"]
             )
+
             metrics["hypotheses_without_contradictions"] += int(
                 not evidence_quality["has_contradicting_evidence"]
             )
 
             print(f"\n{system_name}")
+
             print(
                 f"  Root cause: "
                 f"{result.root_cause.primary_hypothesis}"
             )
+
             print(
                 f"  Hypothesis ID: "
                 f"{result.root_cause.primary_hypothesis_id}"
             )
-            print(f"  Predicted category: {predicted}")
-            print(f"  Confidence: {result.root_cause.confidence:.2f}")
-            print(f"  Correct: {correct}")
 
-            print_selected_hypothesis(selected, evidence)
+            print(
+                f"  Predicted category: {predicted}"
+            )
+
+            print(
+                f"  Confidence: "
+                f"{result.root_cause.confidence:.2f}"
+            )
+
+            print(
+                f"  Status: {status}"
+            )
+
+            print_selected_hypothesis(
+                selected,
+                evidence,
+            )
 
             print("  Evidence-reference quality:")
+
             print(
                 f"    Supporting references: "
                 f"{evidence_quality['supporting_count']}"
             )
+
             print(
                 f"    Contradicting references: "
                 f"{evidence_quality['contradicting_count']}"
             )
+
             print(
                 f"    Missing evidence entries: "
                 f"{evidence_quality['missing_count']}"
             )
+
             print(
                 f"    All references valid: "
                 f"{evidence_quality['references_valid']}"
             )
+
             print(
                 f"    Unknown evidence IDs: "
                 f"{evidence_quality['unknown_evidence_ids']}"
             )
+
             print(
                 f"    Duplicate evidence IDs: "
                 f"{evidence_quality['duplicate_evidence_ids']}"
             )
+
             print(
                 f"    Overlapping evidence IDs: "
                 f"{evidence_quality['overlapping_evidence_ids']}"
             )
+
             print(
                 f"    Has supporting evidence: "
                 f"{evidence_quality['has_supporting_evidence']}"
             )
+
             print(
                 f"    Has contradicting evidence: "
                 f"{evidence_quality['has_contradicting_evidence']}"
@@ -457,9 +556,27 @@ def main():
     for system_name, system_metrics in systems.items():
         rows = system_metrics["rows"]
         total = len(rows)
-        correct_count = sum(row["correct"] for row in rows)
 
-        accuracy = correct_count / total if total else 0.0
+        correct_count = sum(
+            row["status"] == "correct"
+            for row in rows
+        )
+
+        incorrect_count = sum(
+            row["status"] == "incorrect"
+            for row in rows
+        )
+
+        insufficient_count = sum(
+            row["status"] == "insufficient_evidence"
+            for row in rows
+        )
+
+        accuracy = (
+            correct_count / total
+            if total
+            else 0.0
+        )
 
         avg_confidence = (
             sum(row["confidence"] for row in rows) / total
@@ -469,9 +586,26 @@ def main():
 
         print(f"\n{system_name}")
         print(f"  Total cases: {total}")
-        print(f"  Correct: {correct_count}/{total}")
-        print(f"  Accuracy: {accuracy:.1%}")
-        print(f"  Average confidence: {avg_confidence:.2f}")
+        print(
+            f"  Correct: "
+            f"{correct_count}/{total}"
+        )
+        print(
+            f"  Incorrect: "
+            f"{incorrect_count}/{total}"
+        )
+        print(
+            f"  Insufficient evidence: "
+            f"{insufficient_count}/{total}"
+        )
+        print(
+            f"  Accuracy: "
+            f"{accuracy:.1%}"
+        )
+        print(
+            f"  Average confidence: "
+            f"{avg_confidence:.2f}"
+        )
 
         print_classification_metrics(rows)
         print_confusion_matrix(rows)
@@ -479,6 +613,7 @@ def main():
 
     print("\n" + "=" * 70)
     print("Evaluation complete.")
+
     print(
         "Note: results use a synthetic dataset; "
         "they do not establish real-world diagnostic accuracy."

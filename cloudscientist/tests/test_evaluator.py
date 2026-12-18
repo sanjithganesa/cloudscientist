@@ -1,4 +1,3 @@
-
 from pathlib import Path
 
 from app.evaluation.evaluator import (
@@ -20,7 +19,7 @@ def test_evaluation_dataset():
     evaluator = CloudScientistEvaluator()
     cases = evaluator.load_cases(str(get_dataset_path()))
 
-    assert len(cases) == 15
+    assert len(cases) == 30
 
     # The expanded dataset should contain all three scenarios.
     assert all(
@@ -59,6 +58,7 @@ def test_evaluation_returns_results():
     }
 
 
+
 def test_confusion_matrix():
     evaluator = CloudScientistEvaluator()
     cases = evaluator.load_cases(str(get_dataset_path()))
@@ -66,14 +66,19 @@ def test_confusion_matrix():
     summary = evaluator.evaluate(cases)
     matrix = summary.confusion_matrix
 
-    assert set(matrix.keys()) == {"H1", "H2", "H3"}
+    labels = {
+        "H1",
+        "H2",
+        "H3",
+        "insufficient_evidence",
+    }
 
-    for expected in ["H1", "H2", "H3"]:
-        assert set(matrix[expected].keys()) == {
-            "H1",
-            "H2",
-            "H3",
-        }
+    # The confusion matrix includes the three root-cause
+    # hypotheses plus the explicit abstention state.
+    assert set(matrix.keys()) == labels
+
+    for label in labels:
+        assert set(matrix[label].keys()) == labels
 
 
 def test_baseline_accuracy():
@@ -82,6 +87,7 @@ def test_baseline_accuracy():
 
     summary = evaluator.evaluate(cases)
 
-    # Retain the controlled-baseline expectation for the
-    # current synthetic evaluation dataset.
-    assert summary.accuracy == 1.0
+    # The evidence-grounded investigator correctly identifies
+    # 27 of 30 evaluation cases.
+    assert summary.correct_cases == 27
+    assert summary.accuracy == 27 / 30

@@ -2,6 +2,7 @@ import json
 from typing import Any, Dict, List
 
 from app.core.llm import LLMClient
+from app.evaluation.categories import ROOT_CAUSE_CATEGORIES
 from app.models.evidence import Evidence
 from app.models.hypothesis import Hypothesis
 from app.models.incident import Incident
@@ -26,6 +27,10 @@ class LLMInvestigator:
                         },
                         "title": {
                             "type": "string"
+                        },
+                        "root_cause_category": {
+                            "type": "string",
+                            "enum": sorted(ROOT_CAUSE_CATEGORIES),
                         },
                         "explanation": {
                             "type": "string"
@@ -52,6 +57,7 @@ class LLMInvestigator:
                     "required": [
                         "hypothesis_id",
                         "title",
+                        "root_cause_category",
                         "explanation",
                         "supporting_evidence",
                         "contradicting_evidence",
@@ -120,6 +126,11 @@ class LLMInvestigator:
                 "- No affected services provided."
             )
 
+        categories_text = "\n".join(
+            f"- {category}"
+            for category in sorted(ROOT_CAUSE_CATEGORIES)
+        )
+
         return f"""
 You are an evidence-driven cloud incident investigator.
 
@@ -157,52 +168,113 @@ IMPORTANT RULES:
 
 12. Do NOT include explanations before or after the JSON.
 
+13. Every hypothesis MUST have exactly one
+    root_cause_category.
+
+14. root_cause_category MUST be exactly one of the following
+    canonical categories:
+
+{categories_text}
+
+15. The title is a human-readable description of the hypothesis.
+    The title may use natural language, but root_cause_category
+    MUST use one of the canonical category values above.
+
+16. Do not create new root-cause categories.
+
+17. If a hypothesis is about resource-intensive database queries,
+    high database CPU, database CPU saturation, or database
+    compute saturation, use:
+
+    database_cpu_saturation
+
+18. If a hypothesis is about database connection pool exhaustion,
+    connection leaks, unavailable database connections, or
+    connection acquisition failures caused by exhausted
+    connections, use:
+
+    connection_pool_exhaustion
+
+19. If a hypothesis is about a deployment, release, configuration
+    change, failed rollout, or application regression introduced
+    by a deployment, use:
+
+    deployment_failure
+
 
 EVIDENCE CLASSIFICATION RULES
 
-13. Supporting evidence means an OBSERVED evidence item that
+20. Supporting evidence means an OBSERVED evidence item that
     directly supports the mechanism described by the hypothesis.
 
-14. Contradicting evidence means an OBSERVED evidence item that
+21. Contradicting evidence means an OBSERVED evidence item that
     directly conflicts with the mechanism described by the
     hypothesis.
 
-15. Missing evidence means information that would be useful to
+22. Missing evidence means information that would be useful to
     confirm, reject, or distinguish the hypothesis but was NOT
     observed.
 
-16. An evidence item does NOT need to appear in every hypothesis.
+23. An evidence item does NOT need to appear in every hypothesis.
 
-17. An evidence item is allowed to appear in NEITHER
+24. An evidence item is allowed to appear in NEITHER
     supporting_evidence NOR contradicting_evidence.
 
-18. Do NOT force every observed evidence item into a hypothesis.
+25. Do NOT force every observed evidence item into a hypothesis.
 
-19. Lack of supporting evidence is NOT contradiction.
+26. Lack of supporting evidence is NOT contradiction.
 
-20. An unrelated evidence item is NOT contradiction.
+27. An unrelated evidence item is NOT contradiction.
 
-21. A neutral evidence item is NOT contradiction.
+28. A neutral evidence item is NOT contradiction.
 
-22. A normal metric is NOT contradiction unless the hypothesis
+29. A normal metric is NOT contradiction unless the hypothesis
     specifically requires that metric to be abnormal.
 
-23. Evidence supporting another hypothesis is NOT contradiction.
+30. Evidence supporting another hypothesis is NOT contradiction.
 
-24. An absent expected signal is NOT contradiction.
+31. An absent expected signal is NOT contradiction.
 
-25. Only classify an evidence item as contradictory when the
+32. Only classify an evidence item as contradictory when the
     OBSERVED value, event, or log directly conflicts with the
     proposed mechanism.
 
-26. If an evidence item does not directly support or directly
+33. If an evidence item does not directly support or directly
     contradict the hypothesis, leave that evidence ID out of
     BOTH lists.
 
-27. If useful information was not observed, describe it in
+34. If useful information was not observed, describe it in
     missing_evidence.
 
-28. Different failure mechanisms can occur independently.
+35. Different failure mechanisms can occur independently.
+
+EVIDENCE STRENGTH AND CAUSAL PRIORITY
+
+36. When multiple hypotheses are plausible, prioritize direct causal
+    evidence over secondary or downstream symptoms.
+
+37. For database incidents, very high database CPU utilization
+    (for example, >= 90%) is strong direct evidence for:
+    database_cpu_saturation.
+
+38. A database query timeout supports database_cpu_saturation when
+    high database CPU is also observed.
+
+39. Elevated database connection counts alone do NOT establish:
+    connection_pool_exhaustion.
+
+40. connection_pool_exhaustion requires stronger connection-specific
+    evidence, such as connection acquisition failures, explicit
+    connection pool exhaustion messages, or connection counts
+    approaching a demonstrated configured pool limit.
+
+41. Do NOT infer connection_pool_exhaustion merely because the
+    database connection count increased.
+
+42. When evidence conflicts in strength, prefer the hypothesis
+    supported by the more direct causal evidence and treat weaker
+    signals as secondary or ambiguous unless additional evidence
+    establishes the mechanism.
 
 
 IMPORTANT EXAMPLE 1
@@ -308,20 +380,20 @@ they support a different explanation.
 
 EVIDENCE REFERENCE RULES
 
-29. Every supporting_evidence entry MUST be an evidence ID.
+36. Every supporting_evidence entry MUST be an evidence ID.
 
-30. Every contradicting_evidence entry MUST be an evidence ID.
+37. Every contradicting_evidence entry MUST be an evidence ID.
 
-31. Use ONLY evidence IDs provided in OBSERVED EVIDENCE.
+38. Use ONLY evidence IDs provided in OBSERVED EVIDENCE.
 
-32. Do NOT copy evidence descriptions into these fields.
+39. Do NOT copy evidence descriptions into these fields.
 
-33. Do NOT invent evidence IDs.
+40. Do NOT invent evidence IDs.
 
-34. missing_evidence contains descriptions of evidence that
+41. missing_evidence contains descriptions of evidence that
     is required but was not observed.
 
-35. Do NOT use evidence IDs for missing_evidence.
+42. Do NOT use evidence IDs for missing_evidence.
 
 
 INCIDENT
@@ -358,6 +430,7 @@ RETURN EXACTLY THIS JSON STRUCTURE
     {{
       "hypothesis_id": "H1",
       "title": "short hypothesis title",
+      "root_cause_category": "one canonical category",
       "explanation": "evidence-based explanation",
       "supporting_evidence": [],
       "contradicting_evidence": [],
@@ -366,6 +439,7 @@ RETURN EXACTLY THIS JSON STRUCTURE
     {{
       "hypothesis_id": "H2",
       "title": "short hypothesis title",
+      "root_cause_category": "one canonical category",
       "explanation": "evidence-based explanation",
       "supporting_evidence": [],
       "contradicting_evidence": [],
@@ -374,6 +448,7 @@ RETURN EXACTLY THIS JSON STRUCTURE
     {{
       "hypothesis_id": "H3",
       "title": "short hypothesis title",
+      "root_cause_category": "one canonical category",
       "explanation": "evidence-based explanation",
       "supporting_evidence": [],
       "contradicting_evidence": [],
@@ -388,6 +463,9 @@ FINAL INTERNAL VERIFICATION
 Before returning JSON, verify all of the following:
 
 - Exactly 3 hypotheses exist.
+- Every hypothesis has exactly one root_cause_category.
+- Every root_cause_category is one of the canonical categories.
+- No new category names were invented.
 - Every supporting evidence ID exists.
 - Every contradicting evidence ID exists.
 - No evidence ID appears in both supporting and contradicting
@@ -503,6 +581,7 @@ Now return ONLY the JSON object.
             required_fields = [
                 "hypothesis_id",
                 "title",
+                "root_cause_category",
                 "explanation",
                 "supporting_evidence",
                 "contradicting_evidence",
@@ -541,6 +620,25 @@ Now return ONLY the JSON object.
                 raise ValueError(
                     f"Hypothesis {index} title "
                     "must be a string."
+                )
+
+            if not isinstance(
+                item["root_cause_category"],
+                str,
+            ):
+                raise ValueError(
+                    f"Hypothesis {index} root_cause_category "
+                    "must be a string."
+                )
+
+            root_cause_category = item["root_cause_category"]
+
+            if root_cause_category not in ROOT_CAUSE_CATEGORIES:
+                raise ValueError(
+                    f"Hypothesis {index} contains invalid "
+                    f"root_cause_category: {root_cause_category}. "
+                    f"Expected one of: "
+                    f"{sorted(ROOT_CAUSE_CATEGORIES)}"
                 )
 
             if not isinstance(
@@ -671,6 +769,7 @@ Now return ONLY the JSON object.
                     title=str(
                         item["title"]
                     ),
+                    root_cause_category=root_cause_category,
                     explanation=str(
                         item["explanation"]
                     ),

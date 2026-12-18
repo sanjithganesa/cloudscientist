@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel
 
@@ -20,7 +20,12 @@ class Incident(BaseModel):
 
     description: str
 
+    # Ground-truth scenario used only by the evaluation/simulation layer.
     scenario: Optional[IncidentScenario] = None
+
+    # Simulated telemetry specification used by the evidence collectors.
+    evidence_profile: Optional[Dict[str, Any]] = None
+
 
 def sanitize_incident(incident: Incident) -> Incident:
     """Remove simulator ground truth before investigation."""

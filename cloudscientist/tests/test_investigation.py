@@ -87,6 +87,7 @@ def test_investigation_result_creation():
             primary_hypothesis_id="H1",
             primary_hypothesis="Database connection pool exhaustion",
             confidence=0.87,
+            evidence_sufficiency="insufficient",
             reasoning=[
                 "Database connections increased from 50 to 495."
             ],

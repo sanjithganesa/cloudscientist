@@ -76,6 +76,7 @@ DEPLOYMENT_PATTERNS = [
     r"\bdeployment impact\b",
     r"\bconfiguration error\b",
     r"\bconfiguration failure\b",
+    r"\bmisconfigured deployment\b",
     r"\bapplication failure after deployment\b",
     r"\brelease caused\b",
     r"\brelease[- ]induced\b",
@@ -84,6 +85,7 @@ DEPLOYMENT_PATTERNS = [
     r"\brollback\b",
     r"\bversion change\b",
     r"\bapplication configuration change\b",
+    r"\binvalid runtime configuration\b",
 ]
 
 

@@ -1,4 +1,3 @@
-
 from typing import List, Optional
 
 from app.models.causal_graph import CausalGraph
@@ -25,6 +24,7 @@ class RootCauseAnalyzer:
                 primary_hypothesis_id="NONE",
                 primary_hypothesis="No plausible root cause identified",
                 confidence=0.0,
+                evidence_sufficiency="insufficient",
                 reasoning=[],
                 supporting_evidence=[],
                 contradicting_evidence=[],
@@ -56,9 +56,45 @@ class RootCauseAnalyzer:
                 )
             ]
 
-            candidates = supported_hypotheses or hypotheses
+            # If none of the hypotheses has verified supporting
+            # evidence, do not arbitrarily select one as the root cause.
+            #
+            # This is important for ambiguous incidents such as:
+            #   - moderately/high database connections
+            #   - moderately/high database CPU
+            #
+            # where the telemetry is relevant but does not establish
+            # which mechanism actually caused the incident.
+            if not supported_hypotheses:
+                return RootCauseAnalysis(
+                    primary_hypothesis_id="NONE",
+                    primary_hypothesis="No verified root cause identified",
+                    confidence=0.0,
+                    evidence_sufficiency="insufficient",
+                    reasoning=[],
+                    supporting_evidence=[],
+                    contradicting_evidence=[],
+                    unresolved_questions=[
+                        (
+                            "None of the proposed hypotheses has "
+                            "verified supporting evidence."
+                        ),
+                        (
+                            "Additional evidence is required to "
+                            "distinguish between the competing hypotheses."
+                        ),
+                    ],
+                    conclusion=(
+                        "The available evidence is insufficient "
+                        "to verify a root cause."
+                    ),
+                )
+
+            candidates = supported_hypotheses
+
         else:
-            # Preserve backward compatibility for legacy callers.
+            # Preserve backward compatibility for legacy callers
+            # that do not provide the observed evidence list.
             candidates = hypotheses
 
         # Among eligible candidates, select the highest confidence.
@@ -150,7 +186,9 @@ class RootCauseAnalyzer:
                 f"Hypothesis challenge: {primary_challenge.challenge}"
             )
 
-            unresolved_questions.extend(primary_challenge.weaknesses)
+            unresolved_questions.extend(
+                primary_challenge.weaknesses
+            )
 
             unresolved_questions.extend(
                 f"Required evidence: {required}"
@@ -265,11 +303,25 @@ class RootCauseAnalyzer:
                 "is required."
             )
 
-        # 12. Return the root-cause analysis.
+        # 12. Determine whether the available evidence is sufficient.
+        evidence_sufficiency = (
+            "sufficient"
+            if (
+                bool(supporting_evidence)
+                and not has_contradictions
+                and not has_unknown_references
+                and not has_missing_evidence
+                and not has_unresolved_challenges
+            )
+            else "insufficient"
+        )
+
+        # 13. Return the root-cause analysis.
         return RootCauseAnalysis(
             primary_hypothesis_id=primary.hypothesis_id,
             primary_hypothesis=primary.title,
             confidence=primary.confidence,
+            evidence_sufficiency=evidence_sufficiency,
             reasoning=reasoning,
             supporting_evidence=supporting_evidence,
             contradicting_evidence=contradicting_evidence,

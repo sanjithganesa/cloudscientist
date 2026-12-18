@@ -245,3 +245,254 @@ def test_investigator_generates_hypotheses():
     # --------------------------------------------------
 
     assert len(result.recommended_next_steps) > 0
+
+def test_investigator_detects_deployment_contradiction():
+    incident = Incident(
+        incident_id="INC-002",
+        service="payment-api",
+        severity="HIGH",
+        started_at=datetime(
+            2026,
+            9,
+            22,
+            10,
+            30,
+        ),
+        symptoms=[
+            "API latency increased",
+            "HTTP 500 errors increased",
+        ],
+        affected_services=[
+            "payment-api",
+        ],
+        description=(
+            "Payment API experiencing elevated "
+            "latency and errors."
+        ),
+    )
+
+    evidence = [
+        Evidence(
+            evidence_id="E1",
+            source="Deployment System",
+            timestamp=datetime(
+                2026,
+                9,
+                22,
+                10,
+                20,
+            ),
+            metric="deployment",
+            value="none",
+            description=(
+                "No deployment occurred during "
+                "the incident window."
+            ),
+        ),
+    ]
+
+    agent = InvestigatorAgent()
+
+    result = agent.investigate(
+        incident=incident,
+        evidence=evidence,
+    )
+
+    h3 = next(
+        hypothesis
+        for hypothesis in result.hypotheses
+        if hypothesis.hypothesis_id == "H3"
+    )
+
+    assert h3.supporting_evidence == []
+
+    assert h3.contradicting_evidence == [
+        "E1",
+    ]
+def test_h2_high_cpu_supports_saturation():
+    incident = Incident(
+        incident_id="INC-H2-001",
+        service="payment-api",
+        severity="HIGH",
+        started_at=datetime(2026, 9, 22, 10, 30),
+        symptoms=["API latency increased"],
+        affected_services=["payment-api"],
+        description="Payment API experiencing elevated latency.",
+    )
+
+    evidence = [
+        Evidence(
+            evidence_id="E-CPU-HIGH",
+            source="CloudWatch",
+            timestamp=datetime(2026, 9, 22, 10, 32),
+            metric="database_cpu",
+            value=91,
+            description="Database CPU utilization was 91%.",
+        )
+    ]
+
+    result = InvestigatorAgent().investigate(
+        incident=incident,
+        evidence=evidence,
+    )
+
+    h2 = next(
+        hypothesis
+        for hypothesis in result.hypotheses
+        if hypothesis.hypothesis_id == "H2"
+    )
+
+    assert h2.supporting_evidence == ["E-CPU-HIGH"]
+    assert h2.contradicting_evidence == []
+
+
+def test_h2_low_sustained_cpu_contradicts_saturation():
+    incident = Incident(
+        incident_id="INC-H2-002",
+        service="payment-api",
+        severity="HIGH",
+        started_at=datetime(2026, 9, 22, 10, 30),
+        symptoms=["API latency increased"],
+        affected_services=["payment-api"],
+        description="Payment API experiencing elevated latency.",
+    )
+
+    evidence = [
+        Evidence(
+            evidence_id="E-CPU-LOW",
+            source="CloudWatch",
+            timestamp=datetime(2026, 9, 22, 10, 32),
+            metric="database_cpu",
+            value=42,
+            description="Database CPU utilization remained at 42%.",
+        )
+    ]
+
+    result = InvestigatorAgent().investigate(
+        incident=incident,
+        evidence=evidence,
+    )
+
+    h2 = next(
+        hypothesis
+        for hypothesis in result.hypotheses
+        if hypothesis.hypothesis_id == "H2"
+    )
+
+    assert h2.supporting_evidence == []
+    assert h2.contradicting_evidence == ["E-CPU-LOW"]
+
+
+def test_h2_low_snapshot_does_not_rule_out_saturation():
+    incident = Incident(
+        incident_id="INC-H2-003",
+        service="payment-api",
+        severity="HIGH",
+        started_at=datetime(2026, 9, 22, 10, 30),
+        symptoms=["API latency increased"],
+        affected_services=["payment-api"],
+        description="Payment API experiencing elevated latency.",
+    )
+
+    evidence = [
+        Evidence(
+            evidence_id="E-CPU-SNAPSHOT",
+            source="CloudWatch",
+            timestamp=datetime(2026, 9, 22, 10, 32),
+            metric="database_cpu",
+            value=42,
+            description="Database CPU utilization was 42%.",
+        )
+    ]
+
+    result = InvestigatorAgent().investigate(
+        incident=incident,
+        evidence=evidence,
+    )
+
+    h2 = next(
+        hypothesis
+        for hypothesis in result.hypotheses
+        if hypothesis.hypothesis_id == "H2"
+    )
+
+    assert h2.supporting_evidence == []
+    assert h2.contradicting_evidence == []
+
+def test_h2_transient_cpu_peak_does_not_prove_saturation():
+    incident = Incident(
+        incident_id="INC-H2-004",
+        service="payment-api",
+        severity="HIGH",
+        started_at=datetime(2026, 9, 22, 10, 30),
+        symptoms=["API latency increased"],
+        affected_services=["payment-api"],
+        description="Payment API experiencing elevated latency.",
+    )
+
+    evidence = [
+        Evidence(
+            evidence_id="E-CPU-PEAK",
+            source="CloudWatch",
+            timestamp=datetime(2026, 9, 22, 10, 32),
+            metric="database_cpu",
+            value=91,
+            description=(
+                "Database CPU peaked at 91% briefly "
+                "before the incident and returned to normal."
+            ),
+        )
+    ]
+
+    result = InvestigatorAgent().investigate(
+        incident=incident,
+        evidence=evidence,
+    )
+
+    h2 = next(
+        hypothesis
+        for hypothesis in result.hypotheses
+        if hypothesis.hypothesis_id == "H2"
+    )
+
+    assert h2.supporting_evidence == []
+    assert h2.contradicting_evidence == []
+
+
+def test_h1_recognizes_pool_exhaustion_error_variants():
+    incident = Incident(
+        incident_id="INC-POOL-ERROR",
+        service="payment-api",
+        severity="HIGH",
+        started_at=datetime(2026, 9, 22, 10, 30),
+        symptoms=["HTTP 500 errors increased"],
+        affected_services=["payment-api", "postgres-db"],
+        description="Requests are failing because database connections cannot be acquired.",
+    )
+
+    error_messages = [
+        "database connection acquisition timeout",
+        "all database connections are in use",
+    ]
+
+    for error_message in error_messages:
+        evidence = [
+            Evidence(
+                evidence_id="E3",
+                source="CloudWatch Logs",
+                timestamp=datetime(2026, 9, 22, 10, 32),
+                metric="application_error",
+                value=error_message,
+                description=f"Application reported error: {error_message}.",
+                strength="strong",
+            )
+        ]
+
+        result = InvestigatorAgent().investigate(
+            incident=incident,
+            evidence=evidence,
+        )
+
+        h1 = result.hypotheses[0]
+
+        assert "E3" in h1.supporting_evidence

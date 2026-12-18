@@ -16,6 +16,51 @@ class LogsCollector:
         evidence = []
 
         scenario = incident.scenario
+        profile = incident.evidence_profile or {}
+
+        # -----------------------------------------
+        # Evidence profile mode
+        # -----------------------------------------
+        #
+        # When an explicit evidence profile exists,
+        # use it as the source of observed telemetry.
+        #
+        # IMPORTANT:
+        # Do not fall back to incident.scenario here.
+        # scenario represents ground truth, while
+        # evidence_profile represents observed evidence.
+        #
+
+        if profile:
+
+            application_error = profile.get("application_error")
+
+            if application_error is not None:
+
+                evidence.append(
+                    Evidence(
+                        evidence_id="E3",
+                        source="CloudWatch Logs",
+                        timestamp=incident.started_at,
+                        metric="application_error",
+                        value=application_error,
+                        description=(
+                            f"Application reported error: "
+                            f"{application_error}."
+                        ),
+                        strength="strong",
+                    )
+                )
+
+            return evidence
+
+        # -----------------------------------------
+        # Legacy scenario-based mode
+        # -----------------------------------------
+        #
+        # Kept for backward compatibility with
+        # existing tests and older simulations.
+        #
 
         # -----------------------------------------
         # Connection pool exhaustion

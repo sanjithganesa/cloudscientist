@@ -23,6 +23,7 @@ class MockLLM:
                         {
                             "hypothesis_id": "H1",
                             "title": "Database Connection Pool Exhaustion",
+                            "root_cause_category": "connection_pool_exhaustion",
                             "explanation": (
                                 "High database connection usage combined "
                                 "with connection acquisition failures "
@@ -37,6 +38,7 @@ class MockLLM:
                         {
                             "hypothesis_id": "H2",
                             "title": "Database CPU Saturation",
+                            "root_cause_category": "database_cpu_saturation",
                             "explanation": (
                                 "Database resource pressure could cause "
                                 "query failures and increased latency."
@@ -50,6 +52,7 @@ class MockLLM:
                         {
                             "hypothesis_id": "H3",
                             "title": "Deployment-Induced Configuration Error",
+                            "root_cause_category": "deployment_failure",
                             "explanation": (
                                 "A recent deployment could have introduced "
                                 "a configuration problem affecting database "
@@ -86,6 +89,7 @@ class InvalidMockLLM:
                         {
                             "hypothesis_id": "H1",
                             "title": "Test hypothesis",
+                            "root_cause_category": "connection_pool_exhaustion",
                             "explanation": "Test explanation",
                             "supporting_evidence": ["E99"],
                             "contradicting_evidence": [],
@@ -94,6 +98,7 @@ class InvalidMockLLM:
                         {
                             "hypothesis_id": "H2",
                             "title": "Test hypothesis 2",
+                            "root_cause_category": "database_cpu_saturation",
                             "explanation": "Test explanation",
                             "supporting_evidence": [],
                             "contradicting_evidence": [],
@@ -102,6 +107,7 @@ class InvalidMockLLM:
                         {
                             "hypothesis_id": "H3",
                             "title": "Test hypothesis 3",
+                            "root_cause_category": "deployment_failure",
                             "explanation": "Test explanation",
                             "supporting_evidence": [],
                             "contradicting_evidence": [],
@@ -224,6 +230,21 @@ def test_llm_investigator_returns_three_hypotheses():
     assert hypotheses[1].hypothesis_id == "H2"
     assert hypotheses[2].hypothesis_id == "H3"
 
+    assert (
+        hypotheses[0].root_cause_category
+        == "connection_pool_exhaustion"
+    )
+
+    assert (
+        hypotheses[1].root_cause_category
+        == "database_cpu_saturation"
+    )
+
+    assert (
+        hypotheses[2].root_cause_category
+        == "deployment_failure"
+    )
+
     assert hypotheses[0].supporting_evidence == ["E1", "E3"]
     assert hypotheses[0].contradicting_evidence == ["E2"]
 
@@ -248,6 +269,7 @@ def test_llm_investigator_uses_valid_evidence_ids():
     }
 
     for hypothesis in hypotheses:
+
         assert set(
             hypothesis.supporting_evidence
         ).issubset(valid_ids)
