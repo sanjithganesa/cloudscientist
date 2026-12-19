@@ -97,11 +97,51 @@ class RootCauseAnalyzer:
             # that do not provide the observed evidence list.
             candidates = hypotheses
 
-        # Among eligible candidates, select the highest confidence.
-        primary = max(
-            candidates,
-            key=lambda hypothesis: hypothesis.confidence,
+        # Among eligible candidates, identify the highest confidence.
+        highest_confidence = max(
+            hypothesis.confidence
+            for hypothesis in candidates
         )
+
+        top_candidates = [
+            hypothesis
+            for hypothesis in candidates
+            if hypothesis.confidence == highest_confidence
+        ]
+
+        # Avoid arbitrarily selecting between equally ranked hypotheses.
+        if len(top_candidates) > 1:
+            candidate_names = [
+                hypothesis.title
+                for hypothesis in top_candidates
+            ]
+
+            return RootCauseAnalysis(
+                primary_hypothesis_id="NONE",
+                primary_hypothesis="Ambiguous root cause",
+                confidence=0.0,
+                evidence_sufficiency="insufficient",
+                reasoning=[],
+                supporting_evidence=[],
+                contradicting_evidence=[],
+                unresolved_questions=[
+                    (
+                        "Multiple hypotheses have equal highest confidence: "
+                        + ", ".join(candidate_names)
+                    ),
+                    (
+                        "Additional evidence is required to distinguish "
+                        "between these hypotheses."
+                    ),
+                ],
+                conclusion=(
+                    "The investigation is ambiguous because multiple "
+                    "hypotheses have equal confidence. No root cause "
+                    "can be selected without additional evidence."
+                ),
+            )
+
+        primary = top_candidates[0]
 
         # 4. Find the challenge associated with the selected hypothesis.
         primary_challenge = next(

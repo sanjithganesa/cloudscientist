@@ -397,3 +397,58 @@ def test_root_cause_analyzer_prefers_valid_supporting_references():
 
     assert result.primary_hypothesis_id == "H-VALID"
     assert result.supporting_evidence == ["E1"]
+
+def test_root_cause_analyzer_handles_equal_confidence_hypotheses():
+    evidence = [
+        Evidence(
+            evidence_id="E1",
+            source="metrics",
+            timestamp=datetime.now(timezone.utc),
+            metric="database_connections",
+            value=250,
+            description="Database connections increased.",
+            strength="strong",
+        ),
+        Evidence(
+            evidence_id="E2",
+            source="metrics",
+            timestamp=datetime.now(timezone.utc),
+            metric="database_cpu",
+            value=90,
+            description="Database CPU reached 90%.",
+            strength="strong",
+        ),
+    ]
+
+    hypotheses = [
+        Hypothesis(
+            hypothesis_id="H1",
+            title="Connection pool exhaustion",
+            explanation="Connections may be exhausted.",
+            supporting_evidence=["E1"],
+            contradicting_evidence=[],
+            missing_evidence=[],
+            confidence=0.70,
+        ),
+        Hypothesis(
+            hypothesis_id="H2",
+            title="Database CPU saturation",
+            explanation="High CPU may cause latency.",
+            supporting_evidence=["E2"],
+            contradicting_evidence=[],
+            missing_evidence=[],
+            confidence=0.70,
+        ),
+    ]
+
+    result = RootCauseAnalyzer().analyze(
+        hypotheses=hypotheses,
+        challenges=[],
+        causal_graph=CausalGraph(nodes=[], edges=[]),
+        evidence=evidence,
+    )
+
+    assert result.primary_hypothesis_id == "NONE"
+    assert result.confidence == 0.0
+    assert result.evidence_sufficiency == "insufficient"
+    assert "ambiguous" in result.conclusion.lower()
