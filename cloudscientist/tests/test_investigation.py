@@ -3,10 +3,11 @@ from datetime import datetime
 from app.models.evidence import Evidence
 from app.models.hypothesis import Hypothesis
 from app.models.incident import Incident
+from app.models.timeline import EvidenceTimeline
 from app.models.investigation import InvestigationResult
 from app.models.causal_graph import CausalGraph
 from app.models.root_cause import RootCauseAnalysis
-
+from app.models.evidence_quality import EvidenceQualityAssessment
 
 def test_investigation_result_creation():
 
@@ -77,6 +78,8 @@ def test_investigation_result_creation():
     result = InvestigationResult(
         incident=incident,
         evidence=evidence,
+        evidence_timeline=EvidenceTimeline(items=[]),
+        evidence_quality=EvidenceQualityAssessment(),
         hypotheses=[hypothesis],
         challenges=[],
         causal_graph=CausalGraph(

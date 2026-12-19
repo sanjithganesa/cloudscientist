@@ -182,3 +182,121 @@ def test_evidence_phase_during_incident():
     assert item.phase == "during_incident"
 
     assert item.minutes_from_incident_start == 2
+
+def test_evidence_phase_after_incident():
+
+    incident = Incident(
+        incident_id="INC-001",
+        service="payment-api",
+        severity="HIGH",
+        started_at=datetime(2026, 9, 22, 10, 30),
+        ended_at=datetime(2026, 9, 22, 10, 45),
+        symptoms=["API latency increased"],
+        affected_services=["payment-api"],
+        description="Test incident.",
+    )
+
+    evidence = [
+        Evidence(
+            evidence_id="E1",
+            source="CloudWatch",
+            timestamp=datetime(2026, 9, 22, 10, 46),
+            metric="database_cpu",
+            value=90,
+            description="Database CPU remains high.",
+        ),
+    ]
+
+    timeline = EvidenceCorrelator().correlate(incident, evidence)
+
+    assert timeline.items[0].phase == "after_incident"
+    assert timeline.items[0].minutes_from_incident_start == 16
+
+
+def test_evidence_exactly_at_incident_start():
+
+    incident = Incident(
+        incident_id="INC-001",
+        service="payment-api",
+        severity="HIGH",
+        started_at=datetime(2026, 9, 22, 10, 30),
+        symptoms=["API latency increased"],
+        affected_services=["payment-api"],
+        description="Test incident.",
+    )
+
+    evidence = [
+        Evidence(
+            evidence_id="E1",
+            source="CloudWatch",
+            timestamp=datetime(2026, 9, 22, 10, 30),
+            metric="database_cpu",
+            value=80,
+            description="CPU measurement at incident start.",
+        ),
+    ]
+
+    timeline = EvidenceCorrelator().correlate(incident, evidence)
+
+    assert timeline.items[0].phase == "during_incident"
+    assert timeline.items[0].minutes_from_incident_start == 0
+
+
+def test_evidence_exactly_at_incident_end():
+
+    incident = Incident(
+        incident_id="INC-001",
+        service="payment-api",
+        severity="HIGH",
+        started_at=datetime(2026, 9, 22, 10, 30),
+        ended_at=datetime(2026, 9, 22, 10, 45),
+        symptoms=["API latency increased"],
+        affected_services=["payment-api"],
+        description="Test incident.",
+    )
+
+    evidence = [
+        Evidence(
+            evidence_id="E1",
+            source="CloudWatch",
+            timestamp=datetime(2026, 9, 22, 10, 45),
+            metric="database_cpu",
+            value=60,
+            description="CPU measurement at incident end.",
+        ),
+    ]
+
+    timeline = EvidenceCorrelator().correlate(incident, evidence)
+
+    assert timeline.items[0].phase == "during_incident"
+    assert timeline.items[0].minutes_from_incident_start == 15
+
+
+def test_open_incident_has_no_after_incident_evidence():
+
+    incident = Incident(
+        incident_id="INC-001",
+        service="payment-api",
+        severity="HIGH",
+        started_at=datetime(2026, 9, 22, 10, 30),
+        ended_at=None,
+        symptoms=["API latency increased"],
+        affected_services=["payment-api"],
+        description="Test incident.",
+    )
+
+    evidence = [
+        Evidence(
+            evidence_id="E1",
+            source="CloudWatch",
+            timestamp=datetime(2026, 9, 22, 10, 50),
+            metric="database_cpu",
+            value=60,
+            description="CPU measurement during ongoing incident.",
+        ),
+    ]
+
+    timeline = EvidenceCorrelator().correlate(incident, evidence)
+
+    assert timeline.items[0].phase == "during_incident"
+    assert timeline.items[0].minutes_from_incident_start == 20

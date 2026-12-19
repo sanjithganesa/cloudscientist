@@ -1,7 +1,9 @@
+
 from typing import List, Optional
 
 from app.agents.causal_reasoner import CausalReasoner
 from app.agents.evidence_correlator import EvidenceCorrelator
+from app.agents.evidence_quality_analyzer import EvidenceQualityAnalyzer
 from app.agents.evidence_relationship_validator import (
     EvidenceRelationshipValidator,
 )
@@ -26,6 +28,7 @@ class InvestigatorAgent:
         self.llm_investigator = llm_investigator
 
         self.correlator = EvidenceCorrelator()
+        self.evidence_quality_analyzer = EvidenceQualityAnalyzer()
         self.scorer = HypothesisScorer()
         self.relationship_validator = EvidenceRelationshipValidator()
         self.challenger = HypothesisChallenger()
@@ -43,117 +46,29 @@ class InvestigatorAgent:
         evidence: List[Evidence],
     ) -> InvestigationResult:
 
-        # 1. Generate hypotheses using deterministic rules.
+        # 1. Build a chronological timeline for the collected evidence.
+        evidence_timeline = self.correlator.correlate(
+            incident=incident,
+            evidence=evidence,
+        )
+
+        # 2. Generate hypotheses using deterministic rules.
         hypotheses = self._generate_hypotheses(
             incident=incident,
             evidence=evidence,
         )
 
-        # 2. Validate evidence references and relationships.
+        # 3. Validate evidence references and relationships.
         hypotheses = self.relationship_validator.validate(
             hypotheses=hypotheses,
             evidence=evidence,
         )
 
-        # 3. Score the validated hypotheses.
-        hypotheses = self.scorer.score(
+        # 4. Assess evidence quality and hypothesis completeness.
+        # This must happen after hypotheses have been generated.
+        evidence_quality = self.evidence_quality_analyzer.analyze(
+            timeline=evidence_timeline,
             hypotheses=hypotheses,
-            evidence=evidence,
-        )
-
-        # 4. Challenge hypotheses using the actual evidence.
-        challenges = self.challenger.challenge(
-            hypotheses=hypotheses,
-            evidence=evidence,
-        )
-
-        # 5. Construct the causal graph.
-        causal_graph = self.causal_reasoner.reason(
-            incident=incident,
-            evidence=evidence,
-            hypotheses=hypotheses,
-        )
-
-        # 6. Analyze the root cause.
-        root_cause = self.root_cause_analyzer.analyze(
-            hypotheses=hypotheses,
-            challenges=challenges,
-            causal_graph=causal_graph,
-            evidence=evidence,
-        )
-
-        # 7. Build a concise summary.
-        summary = self._build_summary(
-            incident=incident,
-            hypotheses=hypotheses,
-            root_cause=root_cause,
-        )
-
-        # 8. Return the complete investigation result.
-        return InvestigationResult(
-            incident=incident,
-            evidence=evidence,
-            hypotheses=hypotheses,
-            challenges=challenges,
-            causal_graph=causal_graph,
-            root_cause=root_cause,
-            retrieved_knowledge=[],
-            summary=summary,
-            recommended_next_steps=list(
-                root_cause.unresolved_questions
-            ),
-        )
-
-    # --------------------------------------------------
-    # LLM-based investigation
-    # --------------------------------------------------
-
-    def investigate_with_llm(
-        self,
-        incident: Incident,
-        evidence: List[Evidence],
-    ) -> InvestigationResult:
-
-        if self.llm_investigator is None:
-            raise RuntimeError(
-                "LLMInvestigator has not been configured."
-            )
-
-        # 1. Build a query for semantic knowledge retrieval.
-        knowledge_query = "\n".join(
-            [
-                f"Incident ID: {incident.incident_id}",
-                f"Service: {incident.service}",
-                f"Description: {incident.description}",
-                *[
-                    (
-                        f"Metric: {item.metric}; "
-                        f"Value: {item.value}; "
-                        f"Source: {item.source}; "
-                        f"Description: {item.description}"
-                    )
-                    for item in evidence
-                ],
-            ]
-        )
-
-        # 2. Retrieve relevant historical knowledge.
-        knowledge = self.knowledge_service.retrieve(
-            query=knowledge_query,
-            top_k=3,
-        )
-
-        # 3. Generate hypotheses using the LLM.
-        hypotheses = self.llm_investigator.investigate(
-            incident=incident,
-            evidence=evidence,
-            retrieved_knowledge=knowledge,
-        )
-
-        # 4. Validate evidence references and relationships.
-        hypotheses = self.relationship_validator.validate(
-            hypotheses=hypotheses,
-            evidence=evidence,
         )
 
         # 5. Score the validated hypotheses.
@@ -183,7 +98,7 @@ class InvestigatorAgent:
             evidence=evidence,
         )
 
-        # 9. Build the summary.
+        # 9. Build a concise summary.
         summary = self._build_summary(
             incident=incident,
             hypotheses=hypotheses,
@@ -194,6 +109,123 @@ class InvestigatorAgent:
         return InvestigationResult(
             incident=incident,
             evidence=evidence,
+            evidence_timeline=evidence_timeline,
+            evidence_quality=evidence_quality,
+            hypotheses=hypotheses,
+            challenges=challenges,
+            causal_graph=causal_graph,
+            root_cause=root_cause,
+            retrieved_knowledge=[],
+            summary=summary,
+            recommended_next_steps=list(
+                root_cause.unresolved_questions
+            ),
+        )
+
+    # --------------------------------------------------
+    # LLM-based investigation
+    # --------------------------------------------------
+
+    def investigate_with_llm(
+        self,
+        incident: Incident,
+        evidence: List[Evidence],
+    ) -> InvestigationResult:
+
+        if self.llm_investigator is None:
+            raise RuntimeError(
+                "LLMInvestigator has not been configured."
+            )
+
+        # 1. Build a chronological timeline for the collected evidence.
+        evidence_timeline = self.correlator.correlate(
+            incident=incident,
+            evidence=evidence,
+        )
+
+        # 2. Build a query for semantic knowledge retrieval.
+        knowledge_query = "\n".join(
+            [
+                f"Incident ID: {incident.incident_id}",
+                f"Service: {incident.service}",
+                f"Description: {incident.description}",
+                *[
+                    (
+                        f"Metric: {item.metric}; "
+                        f"Value: {item.value}; "
+                        f"Source: {item.source}; "
+                        f"Description: {item.description}"
+                    )
+                    for item in evidence
+                ],
+            ]
+        )
+
+        # 3. Retrieve relevant historical knowledge.
+        knowledge = self.knowledge_service.retrieve(
+            query=knowledge_query,
+            top_k=3,
+        )
+
+        # 4. Generate hypotheses using the LLM.
+        hypotheses = self.llm_investigator.investigate(
+            incident=incident,
+            evidence=evidence,
+            retrieved_knowledge=knowledge,
+        )
+
+        # 5. Validate evidence references and relationships.
+        hypotheses = self.relationship_validator.validate(
+            hypotheses=hypotheses,
+            evidence=evidence,
+        )
+
+        # 6. Assess evidence quality and hypothesis completeness.
+        evidence_quality = self.evidence_quality_analyzer.analyze(
+            timeline=evidence_timeline,
+            hypotheses=hypotheses,
+        )
+
+        # 7. Score the validated hypotheses.
+        hypotheses = self.scorer.score(
+            hypotheses=hypotheses,
+            evidence=evidence,
+        )
+
+        # 8. Challenge hypotheses using the actual evidence.
+        challenges = self.challenger.challenge(
+            hypotheses=hypotheses,
+            evidence=evidence,
+        )
+
+        # 9. Construct the causal graph.
+        causal_graph = self.causal_reasoner.reason(
+            incident=incident,
+            evidence=evidence,
+            hypotheses=hypotheses,
+        )
+
+        # 10. Analyze the root cause.
+        root_cause = self.root_cause_analyzer.analyze(
+            hypotheses=hypotheses,
+            challenges=challenges,
+            causal_graph=causal_graph,
+            evidence=evidence,
+        )
+
+        # 11. Build the summary.
+        summary = self._build_summary(
+            incident=incident,
+            hypotheses=hypotheses,
+            root_cause=root_cause,
+        )
+
+        # 12. Return the complete investigation result.
+        return InvestigationResult(
+            incident=incident,
+            evidence=evidence,
+            evidence_timeline=evidence_timeline,
+            evidence_quality=evidence_quality,
             hypotheses=hypotheses,
             challenges=challenges,
             causal_graph=causal_graph,
