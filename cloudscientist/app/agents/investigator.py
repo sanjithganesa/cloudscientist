@@ -1,4 +1,4 @@
-
+from datetime import datetime, timezone
 from typing import List, Optional
 
 from app.agents.causal_reasoner import CausalReasoner
@@ -68,6 +68,10 @@ class InvestigatorAgent:
         # This must happen after hypotheses have been generated.
         evidence_quality = self.evidence_quality_analyzer.analyze(
             timeline=evidence_timeline,
+            reference_time=self._quality_reference_time(
+                incident,
+                evidence,
+            ),
             hypotheses=hypotheses,
         )
 
@@ -183,6 +187,10 @@ class InvestigatorAgent:
         # 6. Assess evidence quality and hypothesis completeness.
         evidence_quality = self.evidence_quality_analyzer.analyze(
             timeline=evidence_timeline,
+            reference_time=self._quality_reference_time(
+                incident,
+                evidence,
+            ),
             hypotheses=hypotheses,
         )
 
@@ -481,97 +489,125 @@ class InvestigatorAgent:
         deployment_supporting = []
         deployment_contradicting = []
 
+        # Reuse incident_context from H1. It contains the incident
+        # description and symptoms, but is not itself an evidence item.
+
+        no_deployment_phrases = (
+            "no deployment",
+            "no deployment occurred",
+            "no deployment was",
+            "no deployment took place",
+            "no release",
+            "no release occurred",
+            "no release was",
+            "no release took place",
+            "without a deployment",
+            "without deployment",
+            "without a release",
+            "no version change",
+            "no version change occurred",
+        )
+
+        # First identify explicit negative deployment evidence.
         for item in deployment_evidence:
             evidence_text = (
-                f"{item.metric} "
-                f"{item.description} "
-                f"{item.value}"
+                f"{item.metric} {item.description} {item.value}"
             ).lower()
 
-            # --------------------------------------------------
-            # First detect explicit evidence that NO deployment
-            # or release occurred.
-            #
-            # This must happen before positive detection because
-            # negative evidence can itself contain the word
-            # "deployment".
-            # --------------------------------------------------
-
-            no_deployment = any(
+            if any(
                 phrase in evidence_text
-                for phrase in (
-                    "no deployment",
-                    "no deployment occurred",
-                    "no deployment was",
-                    "no deployment took place",
-                    "no release",
-                    "no release occurred",
-                    "no release was",
-                    "no release took place",
-                    "without a deployment",
-                    "without deployment",
-                    "without a release",
-                    "no version change",
-                    "no version change occurred",
+                for phrase in no_deployment_phrases
+            ):
+                deployment_contradicting.append(item.evidence_id)
+
+        # A deployment record establishes that an event occurred.
+        # It is contextual evidence, not proof that the deployment
+        # caused the application failure.
+        has_deployment_event = any(
+            item.metric == "deployment"
+            and item.evidence_id not in deployment_contradicting
+            for item in evidence
+        )
+
+        deployment_context_phrases = (
+            "after deployment",
+            "after a deployment",
+            "following deployment",
+            "following a deployment",
+            "shortly after deployment",
+            "shortly after a new deployment",
+            "following a new deployment",
+            "after release",
+            "after a release",
+            "following release",
+            "following a release",
+            "after a version change",
+            "following a version change",
+            "deployment introduced",
+            "introduced by deployment",
+            "introduced by the deployment",
+            "newly released",
+            "new application version",
+            "new version deployed",
+            "deployment version changed",
+            "near a release",
+            "after the release",
+            "following the release",
+        )
+
+        deployment_failure_phrases = (
+            "configuration error",
+            "configuration parsing",
+            "configuration validation",
+            "invalid application configuration",
+            "runtime configuration",
+            "application startup failure",
+            "startup failure",
+            "health check failure",
+            "health checks failing",
+            "fails its health checks",
+        )
+
+        # Application errors can support H3 only when they describe
+        # a deployment-related failure and a deployment event exists.
+        # The deployment event itself remains contextual, not support.
+        if has_deployment_event:
+            for item in evidence:
+                if item.metric != "application_error":
+                    continue
+
+                error_text = (
+                    f"{item.description} {item.value}"
+                ).lower()
+
+                has_deployment_context = any(
+                    phrase in error_text
+                    for phrase in deployment_context_phrases
+                ) or any(
+                    phrase in incident_context
+                    for phrase in deployment_context_phrases
                 )
-            )
 
-            if no_deployment:
-                deployment_contradicting.append(
-                    item.evidence_id
+                describes_deployment_failure = any(
+                    phrase in error_text
+                    for phrase in deployment_failure_phrases
                 )
 
-                # Do not classify the same evidence as support.
-                continue
-
-            # --------------------------------------------------
-            # Detect evidence that an actual deployment/release
-            # happened.
-            #
-            # Includes the existing test case:
-            #
-            # "Deployment version v42 was released."
-            # --------------------------------------------------
-
-            actual_deployment = any(
-                phrase in evidence_text
-                for phrase in (
-                    "deployment occurred",
-                    "deployment was made",
-                    "deployment was performed",
-                    "deployment took place",
-                    "deployment version",
-                    "deployed version",
-                    "deployment ",
-                    "release occurred",
-                    "release was made",
-                    "release was performed",
-                    "release took place",
-                    "was released",
-                    "were released",
-                    "version change occurred",
-                    "version was changed",
-                    "rollback occurred",
-                    "rollback was performed",
-                    "deployment failed",
-                    "release failed",
-                    "deployment regression",
-                    "release regression",
-                )
-            )
-
-            if actual_deployment:
-                deployment_supporting.append(
-                    item.evidence_id
-                )
+                if (
+                    has_deployment_context
+                    and describes_deployment_failure
+                ):
+                    deployment_supporting.append(item.evidence_id)
 
         hypotheses.append(
             Hypothesis(
                 hypothesis_id="H3",
                 title="Recent deployment caused application failure",
                 explanation=(
-                    "A recent deployment or release change may have "
-                    "introduced a regression affecting the application."
+                    "A deployment may have introduced a configuration "
+                    "or application regression. A deployment record alone "
+                    "is not causal evidence; a related application failure "
+                    "must also be observed."
                 ),
                 supporting_evidence=deployment_supporting,
                 contradicting_evidence=deployment_contradicting,
@@ -611,6 +647,36 @@ class InvestigatorAgent:
                 matches.append(item)
 
         return matches
+
+    @staticmethod
+    def _quality_reference_time(
+        incident: Incident,
+        evidence: List[Evidence],
+    ) -> datetime:
+
+        timestamps = [incident.started_at]
+
+        if incident.ended_at is not None:
+            timestamps.append(incident.ended_at)
+
+        timestamps.extend(
+            item.timestamp for item in evidence
+        )
+
+        normalized = []
+
+        for timestamp in timestamps:
+
+            if timestamp.tzinfo is None:
+                timestamp = timestamp.replace(
+                    tzinfo=timezone.utc
+                )
+            else:
+                timestamp = timestamp.astimezone(timezone.utc)
+
+            normalized.append(timestamp)
+
+        return max(normalized)
 
     @staticmethod
     def _numeric_value(value) -> Optional[float]:
