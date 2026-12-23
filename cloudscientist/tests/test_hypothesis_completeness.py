@@ -13,9 +13,15 @@ from app.models.timeline import (
 
 
 def create_evidence(metric):
+    source = (
+        "CloudWatch Logs"
+        if metric == "application_error"
+        else "CloudWatch"
+    )
+
     return Evidence(
         evidence_id="E1",
-        source="CloudWatch",
+        source=source,
         timestamp=datetime(2026, 12, 19, 10, 0),
         metric=metric,
         value=100,

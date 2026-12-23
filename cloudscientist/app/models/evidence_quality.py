@@ -10,6 +10,13 @@ QualityLevel = Literal[
     "unknown",
 ]
 
+SourceType = Literal[
+    "telemetry",
+    "deployment",
+    "narrative",
+    "unknown",
+]
+
 
 class EvidenceQualityItem(BaseModel):
     evidence_id: str
@@ -19,6 +26,8 @@ class EvidenceQualityItem(BaseModel):
     temporal_relevance: QualityLevel = "unknown"
 
     issues: List[str] = Field(default_factory=list)
+
+    source_type: SourceType = "unknown"
 
 
 class HypothesisCompletenessAssessment(BaseModel):
