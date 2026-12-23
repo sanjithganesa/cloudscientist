@@ -1,3 +1,4 @@
+
 from datetime import datetime
 from typing import List
 
@@ -21,81 +22,58 @@ class DeploymentCollector:
         # -----------------------------------------
         # Evidence profile mode
         # -----------------------------------------
-        #
-        # When an explicit evidence profile exists,
-        # deployment evidence must come ONLY from
-        # that profile.
-        #
-        # Do not use incident.scenario here because
-        # scenario represents ground truth, not
-        # observed telemetry.
-        #
+        # Deployment evidence comes only from the
+        # explicitly provided evidence profile.
+        # Ground truth must never leak into telemetry.
 
         if incident.evidence_profile is not None:
 
             deployment = profile.get("deployment")
 
-            if deployment is not None:
+            if isinstance(deployment, bool):
 
-                # Support either a simple boolean or
-                # deployment metadata.
-                if isinstance(deployment, bool):
-
-                    if deployment:
-                        evidence.append(
-                            Evidence(
-                                evidence_id="E4",
-                                source="Deployment System",
-                                timestamp=incident.started_at,
-                                metric="deployment",
-                                value={
-                                    "version": "v42",
-                                    "service": incident.service,
-                                },
-                                description=(
-                                    f"Deployment activity was observed "
-                                    f"for {incident.service}."
-                                ),
-                                strength="weak",
-                            )
-                        )
-
-                elif isinstance(deployment, dict):
-
-                    version = deployment.get(
-                        "version",
-                        "unknown",
-                    )
-
-                    service = deployment.get(
-                        "service",
-                        incident.service,
-                    )
-
+                if deployment:
                     evidence.append(
                         Evidence(
                             evidence_id="E4",
                             source="Deployment System",
                             timestamp=incident.started_at,
                             metric="deployment",
-                            value=deployment,
+                            value={"observed": True},
                             description=(
-                                f"Deployment version {version} "
-                                f"was released for {service}."
+                                "Deployment activity was indicated "
+                                "in the evidence profile. Version "
+                                "metadata was not supplied."
                             ),
                             strength="weak",
                         )
                     )
+
+            elif isinstance(deployment, dict) and deployment:
+
+                version = deployment.get("version", "unknown")
+                service = deployment.get("service", "unknown")
+
+                evidence.append(
+                    Evidence(
+                        evidence_id="E4",
+                        source="Deployment System",
+                        timestamp=incident.started_at,
+                        metric="deployment",
+                        value=deployment,
+                        description=(
+                            f"Deployment version {version} "
+                            f"was reported for {service}."
+                        ),
+                        strength="weak",
+                    )
+                )
 
             return evidence
 
         # -----------------------------------------
         # Legacy scenario-based mode
         # -----------------------------------------
-        #
-        # Preserved for backward compatibility with
-        # the existing simulator/tests.
-        #
 
         if scenario == IncidentScenario.DEPLOYMENT_FAILURE:
 

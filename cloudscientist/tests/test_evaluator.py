@@ -34,6 +34,7 @@ def test_evaluation_dataset():
         "connection_pool_exhaustion",
         "database_cpu_saturation",
         "deployment_failure",
+        "insufficient_evidence",
     }
 
 
@@ -87,7 +88,7 @@ def test_baseline_accuracy():
 
     summary = evaluator.evaluate(cases)
 
-    # The evidence-grounded investigator correctly identifies
-    # 27 of 30 evaluation cases.
-    assert summary.correct_cases == 28
-    assert summary.accuracy == 28 / 30
+    # The evidence-grounded investigator correctly classifies
+    # 19 of 30 cases in the current synthetic evaluation dataset.
+    assert summary.correct_cases == 19
+    assert summary.accuracy == 19 / 30

@@ -109,11 +109,13 @@ class InvestigatorEvaluator:
                     f"{incident.incident_id!r}"
                 )
 
-            # Collect evidence before removing simulator ground truth.
-            evidence = self.evidence_agent.collect(incident)
-
-            # Prevent the investigator from receiving simulator ground truth.
+            # Remove simulator ground truth before evidence collection.
             safe_incident = sanitize_incident(incident)
+
+            # Collect only explicitly supplied observations.
+            evidence = self.evidence_agent.collect_observed(
+                safe_incident
+            )
 
             investigation = self.investigator.investigate(
                 incident=safe_incident,
@@ -150,11 +152,17 @@ class InvestigatorEvaluator:
         )
 
         confidences = [result.confidence for result in results]
+
         correct_confidences = [
-            result.confidence for result in results if result.correct
+            result.confidence
+            for result in results
+            if result.correct
         ]
+
         incorrect_confidences = [
-            result.confidence for result in results if not result.correct
+            result.confidence
+            for result in results
+            if not result.correct
         ]
 
         categories = sorted(
@@ -240,14 +248,21 @@ class CloudScientistEvaluator:
             "connection_pool_exhaustion": "H1",
             "database_cpu_saturation": "H2",
             "deployment_failure": "H3",
+            "insufficient_evidence": "insufficient_evidence",
         }
 
         for case in cases:
             if "expected_root_cause" not in case:
                 category = case.get("expected_root_cause_category")
 
-                if category in category_to_id:
-                    case["expected_root_cause"] = category_to_id[category]
+                if category not in category_to_id:
+                    raise ValueError(
+                        "Unknown expected root-cause category "
+                        f"{category!r} in incident "
+                        f"{case.get('incident_id')!r}"
+                    )
+
+                case["expected_root_cause"] = category_to_id[category]
 
         return cases
 
@@ -258,9 +273,13 @@ class CloudScientistEvaluator:
             incident_data = case.get("incident", case)
             incident = Incident(**incident_data)
 
-            # Collect evidence before sanitizing the incident.
-            evidence = self.evidence_agent.collect(incident)
+            # Remove simulator ground truth before evidence collection.
             safe_incident = sanitize_incident(incident)
+
+            # Collect only explicitly supplied observations.
+            evidence = self.evidence_agent.collect_observed(
+                safe_incident
+            )
 
             investigation = self.investigator.investigate(
                 incident=safe_incident,
@@ -282,13 +301,22 @@ class CloudScientistEvaluator:
             )
 
         total = len(results)
-        correct_results = [r for r in results if r.correct]
-        incorrect_results = [r for r in results if not r.correct]
+
+        correct_results = [
+            result for result in results
+            if result.correct
+        ]
+
+        incorrect_results = [
+            result for result in results
+            if not result.correct
+        ]
+
         correct_count = len(correct_results)
 
         categories = sorted(
-            {r.expected_root_cause for r in results}
-            | {r.predicted_root_cause for r in results}
+            {result.expected_root_cause for result in results}
+            | {result.predicted_root_cause for result in results}
         )
 
         confusion_matrix = build_confusion_matrix(
@@ -305,7 +333,9 @@ class CloudScientistEvaluator:
 
         per_hypothesis_accuracy = {}
 
-        for category in categories:
+        # Only H1, H2 and H3 are hypotheses.
+        # insufficient_evidence is an abstention outcome.
+        for category in ("H1", "H2", "H3"):
             category_results = [
                 result
                 for result in results
@@ -319,7 +349,10 @@ class CloudScientistEvaluator:
                     4,
                 )
 
-        confidences = [result.confidence for result in results]
+        confidences = [
+            result.confidence
+            for result in results
+        ]
 
         return SimpleNamespace(
             total_cases=total,
@@ -352,7 +385,11 @@ class CloudScientistEvaluator:
     def _legacy_hypothesis_label(root_cause) -> str:
         """Map a predicted root cause to the legacy H1/H2/H3 label."""
 
-        hypothesis_id = getattr(root_cause, "primary_hypothesis_id", None)
+        hypothesis_id = getattr(
+            root_cause,
+            "primary_hypothesis_id",
+            None,
+        )
 
         if hypothesis_id in {"H1", "H2", "H3"}:
             return hypothesis_id
@@ -360,16 +397,25 @@ class CloudScientistEvaluator:
         if hypothesis_id == "NONE":
             return "insufficient_evidence"
 
-        title = str(getattr(root_cause, "primary_hypothesis", ""))
-        reasoning = getattr(root_cause, "reasoning", [])
-        explanation = " ".join(str(item) for item in reasoning)
+        title = str(
+            getattr(root_cause, "primary_hypothesis", "")
+        )
 
-        category = classify_hypothesis(title, explanation)
+        reasoning = getattr(root_cause, "reasoning", [])
+        explanation = " ".join(
+            str(item) for item in reasoning
+        )
+
+        category = classify_hypothesis(
+            title,
+            explanation,
+        )
 
         category_to_id = {
             "connection_pool_exhaustion": "H1",
             "database_cpu_saturation": "H2",
             "deployment_failure": "H3",
+            "insufficient_evidence": "insufficient_evidence",
         }
 
         if category in category_to_id:

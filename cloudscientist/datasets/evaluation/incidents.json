@@ -223,7 +223,7 @@
     ],
     "description": "Connection usage has increased, but available telemetry does not establish whether the pool limit was reached.",
     "scenario": "connection_pool_exhaustion",
-    "expected_root_cause_category": "connection_pool_exhaustion",
+    "expected_root_cause_category": "insufficient_evidence",
     "evidence_profile": {
       "database_connections": 180
     }
@@ -244,7 +244,7 @@
     ],
     "description": "Database resource pressure is suspected, but the available evidence may not uniquely establish the cause.",
     "scenario": "database_cpu_saturation",
-    "expected_root_cause_category": "database_cpu_saturation"
+    "expected_root_cause_category": "insufficient_evidence"
   },
   {
     "incident_id": "EVAL-015",
@@ -262,7 +262,7 @@
     ],
     "description": "Errors began near a release, but available telemetry does not yet isolate the underlying cause.",
     "scenario": "deployment_failure",
-    "expected_root_cause_category": "deployment_failure"
+    "expected_root_cause_category": "insufficient_evidence"
   },
   {
     "incident_id": "EVAL-016",
@@ -487,7 +487,7 @@
     ],
     "description": "Both database connection usage and CPU increase, but the available telemetry does not establish which mechanism caused the incident.",
     "scenario": "connection_pool_exhaustion",
-    "expected_root_cause_category": "connection_pool_exhaustion",
+    "expected_root_cause_category": "insufficient_evidence",
     "evidence_profile": {
       "database_connections": 260,
       "database_cpu": 78
