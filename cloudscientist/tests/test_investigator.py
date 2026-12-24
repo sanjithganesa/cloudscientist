@@ -598,3 +598,83 @@ def test_h3_application_failure_before_deployment_does_not_support():
     )
 
     assert h3.supporting_evidence == []
+def test_h1_does_not_treat_incident_narrative_as_evidence():
+    incident = Incident(
+        incident_id="INC-H1-NARRATIVE",
+        service="payment-api",
+        severity="HIGH",
+        started_at=datetime(2026, 9, 22, 10, 30),
+        symptoms=[
+            "All database connections are in use",
+            "Connection pool exhausted",
+        ],
+        affected_services=["payment-api", "postgres-db"],
+        description=(
+            "Requests are failing because the database "
+            "connection pool is exhausted."
+        ),
+    )
+
+    evidence = [
+        Evidence(
+            evidence_id="E-NEUTRAL",
+            source="CloudWatch",
+            timestamp=datetime(2026, 9, 22, 10, 32),
+            metric="database_connections",
+            value=40,
+            description="Database connections measured at 40.",
+        )
+    ]
+
+    result = InvestigatorAgent().investigate(
+        incident=incident,
+        evidence=evidence,
+    )
+
+    h1 = next(
+        hypothesis
+        for hypothesis in result.hypotheses
+        if hypothesis.hypothesis_id == "H1"
+    )
+
+    assert h1.supporting_evidence == []
+    assert h1.contradicting_evidence == []
+
+def test_h1_sufficient_connections_contradict_exhaustion():
+    incident = Incident(
+        incident_id="INC-H1-CONTRADICTION",
+        service="payment-api",
+        severity="HIGH",
+        started_at=datetime(2026, 9, 22, 10, 30),
+        symptoms=["API latency increased"],
+        affected_services=["payment-api"],
+        description="Payment API experiencing elevated latency.",
+    )
+
+    evidence = [
+        Evidence(
+            evidence_id="E-POOL-AVAILABLE",
+            source="CloudWatch",
+            timestamp=datetime(2026, 9, 22, 10, 32),
+            metric="database_connections",
+            value=40,
+            description=(
+                "Database connections remained well below "
+                "the configured maximum of 200."
+            ),
+        )
+    ]
+
+    result = InvestigatorAgent().investigate(
+        incident=incident,
+        evidence=evidence,
+    )
+
+    h1 = next(
+        hypothesis
+        for hypothesis in result.hypotheses
+        if hypothesis.hypothesis_id == "H1"
+    )
+
+    assert h1.supporting_evidence == []
+    assert "E-POOL-AVAILABLE" in h1.contradicting_evidence

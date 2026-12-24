@@ -305,13 +305,19 @@ class InvestigatorAgent:
                 )
 
                 contradicts_pool_exhaustion = any(
-                    phrase in evidence_text
-                    for phrase in (
-                        "well below configured maximum",
-                        "well below the pool limit",
-                        "sufficient connections available",
-                    )
+                phrase in evidence_text
+                for phrase in (
+                    "well below configured maximum",
+                    "well below the configured maximum",
+                    "well below maximum",
+                    "well below the maximum",
+                    "well below the pool limit",
+                    "below configured maximum",
+                    "below the configured maximum",
+                    "below the pool limit",
+                    "sufficient connections available",
                 )
+            )
 
                 if supports_pool_exhaustion:
                     pool_supporting.append(
