@@ -180,15 +180,13 @@ def test_investigator_generates_hypotheses():
         == "Recent deployment caused application failure"
     )
 
-    # E4 occurred before the incident.
-    # Moderate support = +0.20
-    # Two missing evidence items = -0.10
-    # Total = 0.10
-    assert h3.confidence == 0.10
+    # E4 establishes that a deployment occurred before
+    # the incident, but does not establish causation.
+    # Two missing evidence items = -0.10.
+    # Score is clamped to 0.
+    assert h3.confidence == 0.0
 
-    assert h3.supporting_evidence == [
-        "E4",
-    ]
+    assert h3.supporting_evidence == []
 
     assert h3.contradicting_evidence == []
 
@@ -228,6 +226,17 @@ def test_investigator_generates_hypotheses():
     assert deployment_edge is not None
 
     assert "E4" in deployment_edge.evidence
+    assert deployment_edge.relationship == "temporally_associated_with"
+
+    deployment_h3_support = [
+        edge
+        for edge in causal_edges
+        if edge.source == "deployment-v42"
+        and edge.target == "hypothesis-H3"
+        and edge.relationship == "supports"
+    ]
+
+    assert deployment_h3_support == []
 
     # --------------------------------------------------
     # Summary
@@ -496,3 +505,96 @@ def test_h1_recognizes_pool_exhaustion_error_variants():
         h1 = result.hypotheses[0]
 
         assert "E3" in h1.supporting_evidence
+
+def test_h3_deployment_after_incident_does_not_support_hypothesis():
+    incident = Incident(
+        incident_id="INC-H3-001",
+        service="payment-api",
+        severity="HIGH",
+        started_at=datetime(2026, 9, 22, 10, 30),
+        symptoms=["API latency increased"],
+        affected_services=["payment-api"],
+        description="Payment API experiencing elevated latency.",
+    )
+
+    evidence = [
+        Evidence(
+            evidence_id="E-DEPLOY",
+            source="Deployment System",
+            timestamp=datetime(2026, 9, 22, 10, 35),
+            metric="deployment",
+            value="v43",
+            description="Deployment version v43 was released.",
+        ),
+        Evidence(
+            evidence_id="E-ERROR",
+            source="CloudWatch Logs",
+            timestamp=datetime(2026, 9, 22, 10, 36),
+            metric="application_error",
+            value="Application startup failure",
+            description=(
+                "After deployment, application startup failure "
+                "occurred due to invalid application configuration."
+            ),
+        ),
+    ]
+
+    result = InvestigatorAgent().investigate(
+        incident=incident,
+        evidence=evidence,
+    )
+
+    h3 = next(
+        hypothesis
+        for hypothesis in result.hypotheses
+        if hypothesis.hypothesis_id == "H3"
+    )
+
+    assert h3.supporting_evidence == []
+
+
+def test_h3_application_failure_before_deployment_does_not_support():
+    incident = Incident(
+        incident_id="INC-H3-002",
+        service="payment-api",
+        severity="HIGH",
+        started_at=datetime(2026, 9, 22, 10, 30),
+        symptoms=["API latency increased"],
+        affected_services=["payment-api"],
+        description="Payment API experiencing elevated latency.",
+    )
+
+    evidence = [
+        Evidence(
+            evidence_id="E-DEPLOY",
+            source="Deployment System",
+            timestamp=datetime(2026, 9, 22, 10, 25),
+            metric="deployment",
+            value="v43",
+            description="Deployment version v43 was released.",
+        ),
+        Evidence(
+            evidence_id="E-ERROR",
+            source="CloudWatch Logs",
+            timestamp=datetime(2026, 9, 22, 10, 20),
+            metric="application_error",
+            value="Application startup failure",
+            description=(
+                "After deployment, application startup failure "
+                "occurred due to invalid application configuration."
+            ),
+        ),
+    ]
+
+    result = InvestigatorAgent().investigate(
+        incident=incident,
+        evidence=evidence,
+    )
+
+    h3 = next(
+        hypothesis
+        for hypothesis in result.hypotheses
+        if hypothesis.hypothesis_id == "H3"
+    )
+
+    assert h3.supporting_evidence == []

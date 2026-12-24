@@ -277,33 +277,10 @@ class InvestigatorAgent:
         pool_supporting = []
         pool_contradicting = []
 
-        # Incident-level context can provide causal signals that
-        # collectors may not capture as structured evidence.
         incident_context = (
             f"{incident.description} "
             f"{' '.join(incident.symptoms)}"
         ).lower()
-
-        explicit_pool_signals = (
-            "connection acquisition timeout",
-            "connection acquisition timeouts",
-            "connection acquisition failure",
-            "connection acquisition failures",
-            "unable to acquire database connection",
-            "unable to obtain database connection",
-            "requests are waiting for database connections",
-            "database connections exhausted",
-            "connection pool exhausted",
-        )
-
-        if any(
-            phrase in incident_context
-            for phrase in explicit_pool_signals
-        ):
-            # Incident context supports the hypothesis, but does not
-            # become an evidence reference because it is not an
-            # Evidence object.
-            pass
 
         for item in pool_evidence:
             value = self._numeric_value(item.value)
@@ -411,11 +388,8 @@ class InvestigatorAgent:
 
             if value >= 80:
                 # High CPU normally supports saturation.
-                #
-                # However, if the evidence explicitly says that the
-                # CPU spike was brief, happened before the incident,
-                # or returned to normal/baseline, it should NOT be
-                # treated as proof of sustained saturation.
+                # However, a transient peak outside the incident
+                # should not be treated as proof of sustained saturation.
                 transient_cpu = any(
                     phrase in evidence_text
                     for phrase in (
@@ -489,9 +463,6 @@ class InvestigatorAgent:
         deployment_supporting = []
         deployment_contradicting = []
 
-        # Reuse incident_context from H1. It contains the incident
-        # description and symptoms, but is not itself an evidence item.
-
         no_deployment_phrases = (
             "no deployment",
             "no deployment occurred",
@@ -518,16 +489,31 @@ class InvestigatorAgent:
                 phrase in evidence_text
                 for phrase in no_deployment_phrases
             ):
-                deployment_contradicting.append(item.evidence_id)
+                deployment_contradicting.append(
+                    item.evidence_id
+                )
 
         # A deployment record establishes that an event occurred.
-        # It is contextual evidence, not proof that the deployment
-        # caused the application failure.
-        has_deployment_event = any(
-            item.metric == "deployment"
-            and item.evidence_id not in deployment_contradicting
+        # It is contextual evidence, not proof of causation.
+        deployment_events = [
+            item
             for item in evidence
+            if item.metric == "deployment"
+            and item.evidence_id not in deployment_contradicting
+        ]
+
+        # Normalize timestamps to UTC before comparing them.
+        incident_start = self._normalize_timestamp(
+            incident.started_at
         )
+
+        # A deployment must occur before or at incident onset.
+        deployment_events_before_incident = [
+            item
+            for item in deployment_events
+            if self._normalize_timestamp(item.timestamp)
+            <= incident_start
+        ]
 
         deployment_context_phrases = (
             "after deployment",
@@ -568,12 +554,27 @@ class InvestigatorAgent:
             "fails its health checks",
         )
 
-        # Application errors can support H3 only when they describe
-        # a deployment-related failure and a deployment event exists.
-        # The deployment event itself remains contextual, not support.
-        if has_deployment_event:
+        # Application errors can support H3 only when:
+        # 1. A deployment occurred before or at incident onset.
+        # 2. The application error occurred after that deployment.
+        # 3. The error describes a deployment-related failure.
+        #
+        # A deployment record alone remains contextual evidence.
+        for deployment in deployment_events_before_incident:
+            deployment_time = self._normalize_timestamp(
+                deployment.timestamp
+            )
+
             for item in evidence:
                 if item.metric != "application_error":
+                    continue
+
+                error_time = self._normalize_timestamp(
+                    item.timestamp
+                )
+
+                # The application error must not precede the deployment.
+                if error_time < deployment_time:
                     continue
 
                 error_text = (
@@ -597,7 +598,15 @@ class InvestigatorAgent:
                     has_deployment_context
                     and describes_deployment_failure
                 ):
-                    deployment_supporting.append(item.evidence_id)
+                    deployment_supporting.append(
+                        item.evidence_id
+                    )
+
+        # Avoid duplicate evidence IDs if multiple deployment
+        # records satisfy the temporal conditions.
+        deployment_supporting = list(
+            dict.fromkeys(deployment_supporting)
+        )
 
         hypotheses.append(
             Hypothesis(
@@ -649,6 +658,14 @@ class InvestigatorAgent:
         return matches
 
     @staticmethod
+    def _normalize_timestamp(timestamp: datetime) -> datetime:
+        """Normalize a timestamp to UTC for reliable comparisons."""
+        if timestamp.tzinfo is None:
+            return timestamp.replace(tzinfo=timezone.utc)
+
+        return timestamp.astimezone(timezone.utc)
+
+    @staticmethod
     def _quality_reference_time(
         incident: Incident,
         evidence: List[Evidence],
@@ -663,18 +680,10 @@ class InvestigatorAgent:
             item.timestamp for item in evidence
         )
 
-        normalized = []
-
-        for timestamp in timestamps:
-
-            if timestamp.tzinfo is None:
-                timestamp = timestamp.replace(
-                    tzinfo=timezone.utc
-                )
-            else:
-                timestamp = timestamp.astimezone(timezone.utc)
-
-            normalized.append(timestamp)
+        normalized = [
+            InvestigatorAgent._normalize_timestamp(timestamp)
+            for timestamp in timestamps
+        ]
 
         return max(normalized)
 
