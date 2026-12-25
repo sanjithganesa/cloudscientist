@@ -21,7 +21,9 @@ from app.models.investigation import InvestigationResult
 
 from app.rag.service import KnowledgeService
 
+import logging
 
+logger = logging.getLogger(__name__)
 class InvestigatorAgent:
     def __init__(
         self,
@@ -65,6 +67,17 @@ class InvestigatorAgent:
             hypotheses=hypotheses,
             evidence=evidence,
         )
+
+        # Diagnostic: inspect validated LLM hypothesis relationships.
+        for hypothesis in hypotheses:
+            logger.info(
+                "LLM hypothesis validation: id=%s, "
+                "supporting=%s, contradicting=%s, missing=%s",
+                hypothesis.hypothesis_id,
+                hypothesis.supporting_evidence,
+                hypothesis.contradicting_evidence,
+                hypothesis.missing_evidence,
+            )
 
         # 4. Assess evidence quality and hypothesis completeness.
         # This must happen after hypotheses have been generated.
@@ -201,6 +214,18 @@ class InvestigatorAgent:
             hypotheses=hypotheses,
             evidence=evidence,
         )
+
+        # Diagnostic: inspect final evidence-based confidence scores.
+        for hypothesis in hypotheses:
+            logger.info(
+                "LLM hypothesis score: id=%s, confidence=%.2f, "
+                "supporting=%s, contradicting=%s, missing_count=%d",
+                hypothesis.hypothesis_id,
+                hypothesis.confidence,
+                hypothesis.supporting_evidence,
+                hypothesis.contradicting_evidence,
+                len(hypothesis.missing_evidence),
+            )
 
         # 8. Challenge hypotheses using the actual evidence.
         challenges = self.challenger.challenge(
