@@ -418,8 +418,10 @@
       "application_error": "configuration parsing error after deployment",
       "deployment": {
         "version": "v43",
-        "service": "user-api"
-      }
+        "service": "user-api",
+        "timestamp": "2026-09-30T13:55:00"
+      },
+      "application_error_timestamp": "2026-09-30T14:01:00"
     }
   },
   {
@@ -443,8 +445,10 @@
       "application_error": "application startup failure after release",
       "deployment": {
         "version": "v44",
-        "service": "payment-api"
-      }
+        "service": "payment-api",
+        "timestamp": "2026-09-30T14:55:00"
+      },
+      "application_error_timestamp": "2026-09-30T15:01:00"
     }
   },
   {
@@ -468,8 +472,10 @@
       "application_error": "invalid application configuration",
       "deployment": {
         "version": "v45",
-        "service": "notification-api"
-      }
+        "service": "notification-api",
+        "timestamp": "2026-09-30T15:55:00"
+      },
+      "application_error_timestamp": "2026-09-30T16:01:00"
     }
   },
   {
@@ -537,8 +543,10 @@
       "application_error": "configuration error introduced by deployment",
       "deployment": {
         "version": "v46",
-        "service": "profile-api"
-      }
+        "service": "profile-api",
+        "timestamp": "2026-09-30T18:55:00"
+      },
+      "application_error_timestamp": "2026-09-30T19:01:00"
     }
   },
   {
@@ -610,8 +618,10 @@
       "application_error": "application configuration error after deployment",
       "deployment": {
         "version": "v47",
-        "service": "payment-api"
-      }
+        "service": "payment-api",
+        "timestamp": "2026-10-01T09:55:00"
+      },
+      "application_error_timestamp": "2026-10-01T10:01:00"
     }
   }
 ]

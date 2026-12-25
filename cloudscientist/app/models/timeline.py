@@ -1,4 +1,4 @@
-from typing import List, Literal
+from typing import List, Literal, Optional
 
 from pydantic import BaseModel
 
@@ -12,17 +12,11 @@ class EvidenceTimelineItem(BaseModel):
         "before_incident",
         "during_incident",
         "after_incident",
+        "unknown",
     ]
 
-    minutes_from_incident_start: float
+    minutes_from_incident_start: Optional[float] = None
 
 
 class EvidenceTimeline(BaseModel):
     items: List[EvidenceTimelineItem]
-
-#represents when the evidence was taken and the time from the
-#incidence 
-#eg:
-# Deployment v42
-#     phase = before_incident
-#     minutes_from_incident_start = -5

@@ -48,7 +48,7 @@ class MetricsCollector:
                     Evidence(
                         evidence_id="E1",
                         source="CloudWatch",
-                        timestamp=incident.started_at,
+                        timestamp=profile.get('database_connections_timestamp'),
                         metric="database_connections",
                         value=database_connections,
                         description=(
@@ -66,7 +66,7 @@ class MetricsCollector:
                     Evidence(
                         evidence_id="E2",
                         source="CloudWatch",
-                        timestamp=incident.started_at,
+                        timestamp=profile.get('database_cpu_timestamp'),
                         metric="database_cpu",
                         value=database_cpu,
                         description=(
@@ -84,7 +84,7 @@ class MetricsCollector:
                     Evidence(
                         evidence_id="E3",
                         source="CloudWatch",
-                        timestamp=incident.started_at,
+                        timestamp=profile.get('database_active_connections_timestamp'),
                         metric="database_active_connections",
                         value=database_active_connections,
                         description=(
@@ -102,7 +102,7 @@ class MetricsCollector:
                     Evidence(
                         evidence_id="E4",
                         source="CloudWatch",
-                        timestamp=incident.started_at,
+                        timestamp=profile.get('database_max_connections_timestamp'),
                         metric="database_max_connections",
                         value=database_max_connections,
                         description=(

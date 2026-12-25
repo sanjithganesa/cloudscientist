@@ -108,37 +108,51 @@ class EvidenceQualityAnalyzer:
             }.get(item.strength, "unknown")
 
             # 2. Evidence freshness.
-            timestamp = self._normalize_datetime(item.timestamp)
-
-            age_seconds = (
-                reference_time - timestamp
-            ).total_seconds()
-
-            if age_seconds < 0:
+            if item.timestamp is None:
 
                 freshness = "unknown"
 
                 issues.append(
-                    "Evidence timestamp is in the future."
+                    "Evidence timestamp is unknown; freshness "
+                    "cannot be assessed."
                 )
-
-            elif age_seconds <= 300:
-
-                freshness = "high"
-
-            elif age_seconds <= 3600:
-
-                freshness = "moderate"
 
             else:
 
-                freshness = "low"
+                timestamp = self._normalize_datetime(
+                    item.timestamp
+                )
+
+                age_seconds = (
+                    reference_time - timestamp
+                ).total_seconds()
+
+                if age_seconds < 0:
+
+                    freshness = "unknown"
+
+                    issues.append(
+                        "Evidence timestamp is in the future."
+                    )
+
+                elif age_seconds <= 300:
+
+                    freshness = "high"
+
+                elif age_seconds <= 3600:
+
+                    freshness = "moderate"
+
+                else:
+
+                    freshness = "low"
 
             # 3. Temporal relevance.
             temporal_relevance = {
                 "during_incident": "high",
                 "before_incident": "moderate",
                 "after_incident": "low",
+                "unknown": "unknown",
             }[timeline_item.phase]
 
             assessments.append(
@@ -187,6 +201,9 @@ class EvidenceQualityAnalyzer:
         Different timestamps are treated as separate observations.
         Equivalent timezone-aware timestamps are normalized to UTC.
 
+        Evidence without timestamps is excluded because its
+        chronological relationship cannot be established.
+
         Conflicts are flagged for investigation. No evidence is
         automatically discarded or considered incorrect.
         """
@@ -202,6 +219,11 @@ class EvidenceQualityAnalyzer:
                 isinstance(evidence.value, bool)
                 or not isinstance(evidence.value, (int, float))
             ):
+                continue
+
+            # Unknown timestamps cannot be used to establish
+            # that two observations occurred at the same instant.
+            if evidence.timestamp is None:
                 continue
 
             metric = evidence.metric.strip().lower()

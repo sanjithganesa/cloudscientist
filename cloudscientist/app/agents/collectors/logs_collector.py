@@ -29,7 +29,7 @@ class LogsCollector:
                     Evidence(
                         evidence_id="E3",
                         source="CloudWatch Logs",
-                        timestamp=incident.started_at,
+                        timestamp=profile.get('application_error_timestamp'),
                         metric="application_error",
                         value=application_error,
                         description=(
@@ -76,7 +76,7 @@ class LogsCollector:
                     Evidence(
                         evidence_id="E3",
                         source="Incident Report",
-                        timestamp=incident.started_at,
+                        timestamp=None,
                         metric="application_symptom",
                         value=matched_signal,
                         description=(

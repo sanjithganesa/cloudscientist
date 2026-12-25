@@ -278,9 +278,10 @@ class InvestigatorAgent:
             ),
         )
 
-        # _find_evidence searches metric, description, and source. Application
-        # acquisition failures are often present only in the log value, so
-        # include narrowly matched application_error records using that value.
+        # _find_evidence searches metric, description, and source.
+        # Application acquisition failures are often present only
+        # in the log value, so include narrowly matched application_error
+        # records using that value.
         acquisition_error_phrases = (
             "unable to acquire database connection",
             "failed to acquire database connection",
@@ -292,6 +293,7 @@ class InvestigatorAgent:
             "connection acquisition failure",
             "connection acquisition failures",
         )
+
         for item in evidence:
             if item.metric != "application_error":
                 continue
@@ -299,6 +301,7 @@ class InvestigatorAgent:
             searchable_error = (
                 f"{item.description} {item.value}"
             ).lower()
+
             if any(
                 phrase in searchable_error
                 for phrase in acquisition_error_phrases
@@ -308,8 +311,8 @@ class InvestigatorAgent:
         pool_supporting = []
         pool_contradicting = []
 
-        # Keep the evidence IDs unique even when collectors emit duplicate
-        # records or multiple descriptions match the same keyword.
+        # Keep the evidence IDs unique even when collectors emit
+        # duplicate records or multiple descriptions match the same keyword.
         incident_context = (
             f"{incident.description} "
             f"{' '.join(incident.symptoms)}"
@@ -338,19 +341,19 @@ class InvestigatorAgent:
                 )
 
                 contradicts_pool_exhaustion = any(
-                phrase in evidence_text
-                for phrase in (
-                    "well below configured maximum",
-                    "well below the configured maximum",
-                    "well below maximum",
-                    "well below the maximum",
-                    "well below the pool limit",
-                    "below configured maximum",
-                    "below the configured maximum",
-                    "below the pool limit",
-                    "sufficient connections available",
+                    phrase in evidence_text
+                    for phrase in (
+                        "well below configured maximum",
+                        "well below the configured maximum",
+                        "well below maximum",
+                        "well below the maximum",
+                        "well below the pool limit",
+                        "below configured maximum",
+                        "below the configured maximum",
+                        "below the pool limit",
+                        "sufficient connections available",
+                    )
                 )
-            )
 
                 if supports_pool_exhaustion:
                     pool_supporting.append(
@@ -389,28 +392,39 @@ class InvestigatorAgent:
             evidence,
             metric_kind="active",
         )
+
         maximum_items = self._connection_metric_evidence(
             evidence,
             metric_kind="maximum",
         )
 
         missing_pool_evidence = []
-        active_values = self._valid_connection_counts(active_items)
-        maximum_values = self._valid_connection_counts(maximum_items)
+
+        active_values = self._valid_connection_counts(
+            active_items
+        )
+
+        maximum_values = self._valid_connection_counts(
+            maximum_items
+        )
 
         has_valid_active_count = (
             bool(active_items)
             and len(active_values) == len(active_items)
         )
+
         has_valid_maximum_count = (
             bool(maximum_items)
             and len(maximum_values) == len(maximum_items)
         )
 
         # Treat active count and maximum capacity as one completeness
-        # requirement. This preserves a single, meaningful penalty when
-        # either side of the pool-capacity measurement is unavailable.
-        if not has_valid_active_count or not has_valid_maximum_count:
+        # requirement. This preserves a single, meaningful penalty
+        # when either side of the pool-capacity measurement is unavailable.
+        if (
+            not has_valid_active_count
+            or not has_valid_maximum_count
+        ):
             missing_pool_evidence.append(
                 "Connection pool active and maximum connections"
             )
@@ -423,10 +437,14 @@ class InvestigatorAgent:
             and len(active_values) == len(active_items)
             and len(maximum_values) == len(maximum_items)
         ):
-            if len(set(active_values)) != 1 or len(set(maximum_values)) != 1:
+            if (
+                len(set(active_values)) != 1
+                or len(set(maximum_values)) != 1
+            ):
                 missing_pool_evidence.append(
                     "Consistent active and maximum connection measurements"
                 )
+
             else:
                 active_count = active_values[0]
                 maximum_count = maximum_values[0]
@@ -435,12 +453,15 @@ class InvestigatorAgent:
                     missing_pool_evidence.append(
                         "A positive maximum database connection capacity"
                     )
+
                 elif active_count > maximum_count:
-                    # This may indicate mismatched metric scope, stale data,
-                    # or inconsistent telemetry. Do not call it exhaustion.
+                    # This may indicate mismatched metric scope,
+                    # stale data, or inconsistent telemetry.
+                    # Do not call it exhaustion.
                     missing_pool_evidence.append(
                         "Validation of inconsistent active/max connection measurements"
                     )
+
                 elif active_count == maximum_count:
                     # Exact capacity saturation is directly observable.
                     pool_supporting.extend(
@@ -448,9 +469,17 @@ class InvestigatorAgent:
                         for item in active_items + maximum_items
                     )
 
-        pool_supporting = list(dict.fromkeys(pool_supporting))
-        pool_contradicting = list(dict.fromkeys(pool_contradicting))
-        missing_pool_evidence = list(dict.fromkeys(missing_pool_evidence))
+        pool_supporting = list(
+            dict.fromkeys(pool_supporting)
+        )
+
+        pool_contradicting = list(
+            dict.fromkeys(pool_contradicting)
+        )
+
+        missing_pool_evidence = list(
+            dict.fromkeys(missing_pool_evidence)
+        )
 
         hypotheses.append(
             Hypothesis(
@@ -620,12 +649,17 @@ class InvestigatorAgent:
             incident.started_at
         )
 
-        # A deployment must occur before or at incident onset.
+        # A deployment must have a known timestamp and occur
+        # before or at incident onset.
+        # Unknown timestamps cannot establish chronology.
         deployment_events_before_incident = [
             item
             for item in deployment_events
-            if self._normalize_timestamp(item.timestamp)
-            <= incident_start
+            if (
+                item.timestamp is not None
+                and self._normalize_timestamp(item.timestamp)
+                <= incident_start
+            )
         ]
 
         deployment_context_phrases = (
@@ -680,6 +714,11 @@ class InvestigatorAgent:
 
             for item in evidence:
                 if item.metric != "application_error":
+                    continue
+
+                # An application error without a timestamp cannot
+                # establish that it occurred after the deployment.
+                if item.timestamp is None:
                     continue
 
                 error_time = self._normalize_timestamp(
@@ -783,8 +822,10 @@ class InvestigatorAgent:
             )
 
         matches = []
+
         for item in evidence:
             raw_metric = getattr(item, "metric", None)
+
             if not isinstance(raw_metric, str):
                 continue
 
@@ -808,7 +849,9 @@ class InvestigatorAgent:
         counts = []
 
         for item in items:
-            value = cls._numeric_value(getattr(item, "value", None))
+            value = cls._numeric_value(
+                getattr(item, "value", None)
+            )
 
             if value is None or not math.isfinite(value):
                 continue
@@ -844,7 +887,9 @@ class InvestigatorAgent:
         return matches
 
     @staticmethod
-    def _normalize_timestamp(timestamp: datetime) -> datetime:
+    def _normalize_timestamp(
+        timestamp: datetime,
+    ) -> datetime:
         """Normalize a timestamp to UTC for reliable comparisons."""
         if timestamp.tzinfo is None:
             return timestamp.replace(tzinfo=timezone.utc)
@@ -862,8 +907,11 @@ class InvestigatorAgent:
         if incident.ended_at is not None:
             timestamps.append(incident.ended_at)
 
+        # Ignore evidence with unknown timestamps.
         timestamps.extend(
-            item.timestamp for item in evidence
+            item.timestamp
+            for item in evidence
+            if item.timestamp is not None
         )
 
         normalized = [
@@ -884,7 +932,11 @@ class InvestigatorAgent:
             return numeric if math.isfinite(numeric) else None
 
         if isinstance(value, str):
-            cleaned = value.strip().replace(",", "").replace("%", "")
+            cleaned = (
+                value.strip()
+                .replace(",", "")
+                .replace("%", "")
+            )
 
             if not cleaned:
                 return None

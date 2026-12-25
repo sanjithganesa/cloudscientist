@@ -1,4 +1,3 @@
-
 from datetime import datetime
 from typing import List
 
@@ -24,7 +23,9 @@ class DeploymentCollector:
         # -----------------------------------------
         # Deployment evidence comes only from the
         # explicitly provided evidence profile.
-        # Ground truth must never leak into telemetry.
+        #
+        # Never invent a deployment timestamp.
+        # -----------------------------------------
 
         if incident.evidence_profile is not None:
 
@@ -33,17 +34,19 @@ class DeploymentCollector:
             if isinstance(deployment, bool):
 
                 if deployment:
+
                     evidence.append(
                         Evidence(
                             evidence_id="E4",
                             source="Deployment System",
-                            timestamp=incident.started_at,
+                            timestamp=None,
                             metric="deployment",
                             value={"observed": True},
                             description=(
                                 "Deployment activity was indicated "
                                 "in the evidence profile. Version "
-                                "metadata was not supplied."
+                                "metadata and deployment timestamp "
+                                "were not supplied."
                             ),
                             strength="weak",
                         )
@@ -51,14 +54,26 @@ class DeploymentCollector:
 
             elif isinstance(deployment, dict) and deployment:
 
-                version = deployment.get("version", "unknown")
-                service = deployment.get("service", "unknown")
+                version = deployment.get(
+                    "version",
+                    "unknown",
+                )
+
+                service = deployment.get(
+                    "service",
+                    "unknown",
+                )
+
+                # Use only an explicitly supplied timestamp.
+                deployment_timestamp = deployment.get(
+                    "timestamp"
+                )
 
                 evidence.append(
                     Evidence(
                         evidence_id="E4",
                         source="Deployment System",
-                        timestamp=incident.started_at,
+                        timestamp=deployment_timestamp,
                         metric="deployment",
                         value=deployment,
                         description=(

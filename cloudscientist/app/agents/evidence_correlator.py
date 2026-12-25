@@ -12,12 +12,13 @@ from app.models.timeline import (
 class EvidenceCorrelator:
 
     @staticmethod
-    def _normalize_datetime(value: datetime) -> datetime:
+    def _normalize_datetime(
+        value: datetime,
+    ) -> datetime:
         """
         Normalize a datetime to UTC.
 
-        Naive timestamps are interpreted as UTC to remain
-        consistent with EvidenceQualityAnalyzer.
+        Naive timestamps are interpreted as UTC.
         """
 
         if value.tzinfo is None:
@@ -41,10 +42,22 @@ class EvidenceCorrelator:
             else None
         )
 
-        # Normalize timestamps for sorting without modifying
-        # the original Evidence objects.
+        # Evidence without timestamps cannot be placed
+        # chronologically. Keep it in the timeline.
+        known_timestamps = [
+            item
+            for item in evidence
+            if item.timestamp is not None
+        ]
+
+        unknown_timestamps = [
+            item
+            for item in evidence
+            if item.timestamp is None
+        ]
+
         sorted_evidence = sorted(
-            evidence,
+            known_timestamps,
             key=lambda item: self._normalize_datetime(
                 item.timestamp
             ),
@@ -52,6 +65,7 @@ class EvidenceCorrelator:
 
         timeline_items = []
 
+        # Process evidence with known timestamps.
         for item in sorted_evidence:
 
             evidence_timestamp = self._normalize_datetime(
@@ -84,6 +98,17 @@ class EvidenceCorrelator:
                     evidence=item,
                     phase=phase,
                     minutes_from_incident_start=minutes_from_start,
+                )
+            )
+
+        # Process evidence without timestamps.
+        for item in unknown_timestamps:
+
+            timeline_items.append(
+                EvidenceTimelineItem(
+                    evidence=item,
+                    phase="unknown",
+                    minutes_from_incident_start=None,
                 )
             )
 
