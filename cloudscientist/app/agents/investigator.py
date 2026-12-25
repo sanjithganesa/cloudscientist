@@ -1,4 +1,6 @@
 from datetime import datetime, timezone
+import math
+import re
 from typing import List, Optional
 
 from app.agents.causal_reasoner import CausalReasoner
@@ -270,13 +272,44 @@ class InvestigatorAgent:
                 "database connections",
                 "database_connections",
                 "database connection",
+                "database_active_connections",
+                "database_max_connections",
                 "acquire database connection",
             ),
         )
 
+        # _find_evidence searches metric, description, and source. Application
+        # acquisition failures are often present only in the log value, so
+        # include narrowly matched application_error records using that value.
+        acquisition_error_phrases = (
+            "unable to acquire database connection",
+            "failed to acquire database connection",
+            "acquire database connection",
+            "database connection acquisition timeout",
+            "all database connections are in use",
+            "too many connections",
+            "connection pool exhausted",
+            "connection acquisition failure",
+            "connection acquisition failures",
+        )
+        for item in evidence:
+            if item.metric != "application_error":
+                continue
+
+            searchable_error = (
+                f"{item.description} {item.value}"
+            ).lower()
+            if any(
+                phrase in searchable_error
+                for phrase in acquisition_error_phrases
+            ):
+                pool_evidence.append(item)
+
         pool_supporting = []
         pool_contradicting = []
 
+        # Keep the evidence IDs unique even when collectors emit duplicate
+        # records or multiple descriptions match the same keyword.
         incident_context = (
             f"{incident.description} "
             f"{' '.join(incident.symptoms)}"
@@ -347,6 +380,78 @@ class InvestigatorAgent:
                     item.evidence_id
                 )
 
+        # Active/max metrics satisfy the telemetry requirement only when
+        # both are present, numeric, finite, non-negative integer counts,
+        # and internally consistent. A high-but-below-limit snapshot is
+        # not treated as proof or contradiction without a documented
+        # threshold or time-series context.
+        active_items = self._connection_metric_evidence(
+            evidence,
+            metric_kind="active",
+        )
+        maximum_items = self._connection_metric_evidence(
+            evidence,
+            metric_kind="maximum",
+        )
+
+        missing_pool_evidence = []
+        active_values = self._valid_connection_counts(active_items)
+        maximum_values = self._valid_connection_counts(maximum_items)
+
+        has_valid_active_count = (
+            bool(active_items)
+            and len(active_values) == len(active_items)
+        )
+        has_valid_maximum_count = (
+            bool(maximum_items)
+            and len(maximum_values) == len(maximum_items)
+        )
+
+        # Treat active count and maximum capacity as one completeness
+        # requirement. This preserves a single, meaningful penalty when
+        # either side of the pool-capacity measurement is unavailable.
+        if not has_valid_active_count or not has_valid_maximum_count:
+            missing_pool_evidence.append(
+                "Connection pool active and maximum connections"
+            )
+
+        # Multiple distinct readings in the same evidence batch cannot
+        # safely be paired without timestamps/window semantics.
+        if (
+            active_items
+            and maximum_items
+            and len(active_values) == len(active_items)
+            and len(maximum_values) == len(maximum_items)
+        ):
+            if len(set(active_values)) != 1 or len(set(maximum_values)) != 1:
+                missing_pool_evidence.append(
+                    "Consistent active and maximum connection measurements"
+                )
+            else:
+                active_count = active_values[0]
+                maximum_count = maximum_values[0]
+
+                if maximum_count <= 0:
+                    missing_pool_evidence.append(
+                        "A positive maximum database connection capacity"
+                    )
+                elif active_count > maximum_count:
+                    # This may indicate mismatched metric scope, stale data,
+                    # or inconsistent telemetry. Do not call it exhaustion.
+                    missing_pool_evidence.append(
+                        "Validation of inconsistent active/max connection measurements"
+                    )
+                elif active_count == maximum_count:
+                    # Exact capacity saturation is directly observable.
+                    pool_supporting.extend(
+                        item.evidence_id
+                        for item in active_items + maximum_items
+                    )
+
+        pool_supporting = list(dict.fromkeys(pool_supporting))
+        pool_contradicting = list(dict.fromkeys(pool_contradicting))
+        missing_pool_evidence = list(dict.fromkeys(missing_pool_evidence))
+
         hypotheses.append(
             Hypothesis(
                 hypothesis_id="H1",
@@ -354,13 +459,15 @@ class InvestigatorAgent:
                 explanation=(
                     "The application's database connection pool "
                     "may be exhausted, causing requests to wait "
-                    "for available connections."
+                    "for available connections. Numeric connection "
+                    "counts are interpreted conservatively: exact "
+                    "capacity saturation is supporting evidence, while "
+                    "a below-capacity snapshot is inconclusive without "
+                    "a documented threshold or time-series context."
                 ),
                 supporting_evidence=pool_supporting,
                 contradicting_evidence=pool_contradicting,
-                missing_evidence=[
-                    "Connection pool active and maximum connections",
-                ],
+                missing_evidence=missing_pool_evidence,
                 confidence=0.5,
             )
         )
@@ -641,6 +748,79 @@ class InvestigatorAgent:
     # --------------------------------------------------
 
     @staticmethod
+    def _connection_metric_evidence(
+        evidence: List[Evidence],
+        metric_kind: str,
+    ) -> List[Evidence]:
+        """Return evidence records for recognized active/max connection metrics.
+
+        Exact normalized aliases are used deliberately: generic metrics such
+        as ``database_connections`` must not be mistaken for active or maximum
+        capacity measurements.
+        """
+        aliases = {
+            "active": {
+                "database_active_connections",
+                "active_database_connections",
+                "db_active_connections",
+                "active_connections",
+                "connection_pool_active_connections",
+                "pool_active_connections",
+            },
+            "maximum": {
+                "database_max_connections",
+                "max_database_connections",
+                "db_max_connections",
+                "max_connections",
+                "connection_pool_max_connections",
+                "pool_max_connections",
+            },
+        }
+
+        if metric_kind not in aliases:
+            raise ValueError(
+                "metric_kind must be either 'active' or 'maximum'."
+            )
+
+        matches = []
+        for item in evidence:
+            raw_metric = getattr(item, "metric", None)
+            if not isinstance(raw_metric, str):
+                continue
+
+            normalized_metric = re.sub(
+                r"[^a-z0-9]+",
+                "_",
+                raw_metric.strip().lower(),
+            ).strip("_")
+
+            if normalized_metric in aliases[metric_kind]:
+                matches.append(item)
+
+        return matches
+
+    @classmethod
+    def _valid_connection_counts(
+        cls,
+        items: List[Evidence],
+    ) -> List[int]:
+        """Parse valid connection counts, rejecting booleans and bad values."""
+        counts = []
+
+        for item in items:
+            value = cls._numeric_value(getattr(item, "value", None))
+
+            if value is None or not math.isfinite(value):
+                continue
+
+            if value < 0 or not value.is_integer():
+                continue
+
+            counts.append(int(value))
+
+        return counts
+
+    @staticmethod
     def _find_evidence(
         evidence: List[Evidence],
         keywords: tuple,
@@ -700,15 +880,21 @@ class InvestigatorAgent:
             return None
 
         if isinstance(value, (int, float)):
-            return float(value)
+            numeric = float(value)
+            return numeric if math.isfinite(numeric) else None
 
         if isinstance(value, str):
-            cleaned = value.strip().replace("%", "")
+            cleaned = value.strip().replace(",", "").replace("%", "")
+
+            if not cleaned:
+                return None
 
             try:
-                return float(cleaned)
+                numeric = float(cleaned)
             except ValueError:
                 return None
+
+            return numeric if math.isfinite(numeric) else None
 
         return None
 

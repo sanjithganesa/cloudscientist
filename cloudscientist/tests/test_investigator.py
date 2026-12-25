@@ -678,3 +678,65 @@ def test_h1_sufficient_connections_contradict_exhaustion():
 
     assert h1.supporting_evidence == []
     assert "E-POOL-AVAILABLE" in h1.contradicting_evidence
+
+def test_h1_recognizes_active_and_maximum_connection_metrics():
+    from datetime import datetime
+
+    from app.agents.investigator import InvestigatorAgent
+    from app.models.evidence import Evidence
+    from app.models.incident import Incident
+
+    incident = Incident(
+        incident_id="INC-H1-TEST",
+        service="payment-api",
+        severity="HIGH",
+        started_at=datetime(2026, 12, 24, 10, 30),
+        symptoms=["Database connection failures"],
+        affected_services=["payment-api", "postgres-db"],
+        description="Unable to acquire database connection.",
+    )
+
+    evidence = [
+        Evidence(
+            evidence_id="E1",
+            source="CloudWatch",
+            timestamp=incident.started_at,
+            metric="database_active_connections",
+            value=495,
+            description="Active database connections reported at 495.",
+            strength="strong",
+        ),
+        Evidence(
+            evidence_id="E2",
+            source="CloudWatch",
+            timestamp=incident.started_at,
+            metric="database_max_connections",
+            value=500,
+            description="Maximum database connection capacity reported at 500.",
+            strength="strong",
+        ),
+        Evidence(
+            evidence_id="E3",
+            source="CloudWatch Logs",
+            timestamp=incident.started_at,
+            metric="application_error",
+            value="Unable to acquire database connection. Connection pool exhausted.",
+            description="Application reported connection acquisition failure.",
+            strength="strong",
+        ),
+    ]
+
+    agent = InvestigatorAgent()
+
+    h1 = next(
+        hypothesis
+        for hypothesis in agent._generate_hypotheses(
+            incident,
+            evidence,
+        )
+        if hypothesis.hypothesis_id == "H1"
+    )
+
+    assert h1.missing_evidence == []
+    assert h1.supporting_evidence == ["E3"]
+    assert h1.contradicting_evidence == []
