@@ -5,18 +5,24 @@ from app.core.llm import LLMClient
 
 
 class BedrockLLM(LLMClient):
-
     def __init__(
         self,
         model_id: str,
         region_name: str = AWS_REGION,
     ):
-        self.model_id = model_id
+        if not model_id or not model_id.strip():
+            raise ValueError("BEDROCK_MODEL_ID must be configured.")
 
-        self.client = boto3.client(
-            "bedrock-runtime",
-            region_name=region_name,
-        )
+        if not region_name or not region_name.strip():
+            raise ValueError("AWS_REGION must be configured.")
+
+        self.model_id = model_id.strip()
+
+        # Uses the standard AWS credential provider chain:
+        # AWS profile, environment credentials, or an AWS runtime role.
+        session = boto3.Session(region_name=region_name.strip())
+
+        self.client = session.client("bedrock-runtime")
 
     def generate(
         self,
@@ -29,11 +35,7 @@ class BedrockLLM(LLMClient):
             messages=[
                 {
                     "role": "user",
-                    "content": [
-                        {
-                            "text": prompt
-                        }
-                    ],
+                    "content": [{"text": prompt}],
                 }
             ],
             inferenceConfig={

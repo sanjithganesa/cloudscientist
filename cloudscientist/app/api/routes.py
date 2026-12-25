@@ -8,7 +8,11 @@ from app.agents.evidence_agent import EvidenceAgent
 from app.agents.investigator import InvestigatorAgent
 from app.agents.llm_investigator import LLMInvestigator
 from app.core.bedrock import BedrockLLM
-from app.core.config import AWS_REGION, BEDROCK_MODEL_ID
+from app.core.config import (
+    AWS_REGION,
+    BEDROCK_ENABLED,
+    BEDROCK_MODEL_ID,
+)
 from app.models.incident import Incident, sanitize_incident
 from app.models.investigation import InvestigationResult
 
@@ -17,21 +21,33 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
+# Shared deterministic investigation components.
 evidence_agent = EvidenceAgent()
 investigator = InvestigatorAgent()
 
-llm_client = BedrockLLM(
-    model_id=BEDROCK_MODEL_ID,
-    region_name=AWS_REGION,
-)
+# Bedrock is optional. Each customer configures their own
+# AWS account, region, credentials, and model ID.
+llm_investigator_agent = None
 
-llm_investigator = LLMInvestigator(
-    llm_client=llm_client,
-)
+if BEDROCK_ENABLED:
+    try:
+        llm_client = BedrockLLM(
+            model_id=BEDROCK_MODEL_ID,
+            region_name=AWS_REGION,
+        )
 
-llm_investigator_agent = InvestigatorAgent(
-    llm_investigator=llm_investigator,
-)
+        llm_investigator = LLMInvestigator(
+            llm_client=llm_client,
+        )
+
+        llm_investigator_agent = InvestigatorAgent(
+            llm_investigator=llm_investigator,
+        )
+
+    except (ClientError, BotoCoreError, ValueError):
+        logger.exception(
+            "Could not initialize the customer Bedrock configuration."
+        )
 
 
 def prepare_investigation(incident: Incident):
@@ -83,7 +99,18 @@ def investigate_incident(incident: Incident):
     response_model=InvestigationResult,
 )
 def investigate_incident_with_llm(incident: Incident):
-    """LLM-assisted investigation using Amazon Nova 2 Lite."""
+    """LLM-assisted investigation using customer-configured Amazon Bedrock."""
+
+    if llm_investigator_agent is None:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "LLM investigation is not configured or could not "
+                "connect to the configured Bedrock client. "
+                "Configure AWS_REGION, BEDROCK_MODEL_ID, and "
+                "your own AWS credentials or IAM role."
+            ),
+        )
 
     try:
         safe_incident, evidence = prepare_investigation(incident)
