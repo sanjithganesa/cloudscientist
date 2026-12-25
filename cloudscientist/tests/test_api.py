@@ -1,3 +1,4 @@
+
 from fastapi.testclient import TestClient
 
 from app.api.main import app
@@ -26,6 +27,17 @@ def test_investigate_endpoint():
         "description": (
             "Payment API experiencing elevated latency and errors."
         ),
+        "evidence_profile": {
+            "database_connections": 495,
+            "database_cpu": 42,
+            "application_error": (
+                "Unable to acquire database connection"
+            ),
+            "deployment": {
+                "version": "v42",
+                "service": "payment-api",
+            },
+        },
     }
 
     response = client.post(
@@ -44,6 +56,10 @@ def test_investigate_endpoint():
     assert data["incident"]["incident_id"] == "INC-001"
     assert data["incident"]["service"] == "payment-api"
     assert data["incident"]["severity"] == "HIGH"
+
+    # Raw profile and ground truth must not be exposed.
+    assert data["incident"]["scenario"] is None
+    assert data["incident"]["evidence_profile"] is None
 
     # --------------------------------------------------
     # Evidence
@@ -90,53 +106,49 @@ def test_investigate_endpoint():
 
     assert len(data["hypotheses"]) == 3
 
-    # --------------------------------------------------
-    # H1
-    # --------------------------------------------------
+    # H1 - Connection pool exhaustion
 
     h1 = data["hypotheses"][0]
 
     assert h1["hypothesis_id"] == "H1"
     assert h1["title"] == "Database connection pool exhaustion"
 
-    # E1 strong support = +0.35
-    # E3 strong support = +0.35
-    # Missing evidence = -0.05
-    # Final = 0.65
+    # E1 raw connection count is inconclusive without a configured maximum.
+    # E3 explicit connection-acquisition failure supports H1.
+    # Missing pool active/max connections = -0.05.
+    # Final confidence = 0.35 - 0.05 = 0.30.
 
-    assert h1["confidence"] == 0.65
+    assert h1["confidence"] == 0.30
 
-    assert h1["supporting_evidence"] == [
-        "E1",
-        "E3",
-    ]
-
+    assert h1["supporting_evidence"] == ["E3"]
     assert h1["contradicting_evidence"] == []
 
-    # --------------------------------------------------
-    # H2
-    # --------------------------------------------------
+    assert h1["missing_evidence"] == [
+        "Connection pool active and maximum connections",
+    ]
+
+    # H2 - Database CPU saturation
 
     h2 = data["hypotheses"][1]
 
     assert h2["hypothesis_id"] == "H2"
     assert h2["title"] == "Database CPU saturation"
 
-    # E2 strong contradiction = -0.35
-    # Missing evidence = -0.05
-    # Clamped to 0.
+    # A single 42% CPU snapshot is inconclusive.
+    # It does not establish sustained low CPU during the incident.
+    # Two missing evidence items produce a -0.10 penalty.
+    # Final confidence is clamped to 0.0.
 
     assert h2["confidence"] == 0.0
-
     assert h2["supporting_evidence"] == []
+    assert h2["contradicting_evidence"] == []
 
-    assert h2["contradicting_evidence"] == [
-        "E2",
+    assert h2["missing_evidence"] == [
+        "Database query latency",
+        "Database CPU utilization over the incident window",
     ]
 
-    # --------------------------------------------------
-    # H3
-    # --------------------------------------------------
+    # H3 - Deployment-related failure
 
     h3 = data["hypotheses"][2]
 
@@ -147,16 +159,10 @@ def test_investigate_endpoint():
         == "Recent deployment caused application failure"
     )
 
-    # E4 weak support = +0.10
-    # Two missing evidence items = -0.10
-    # Final = 0.00
+    # Deployment evidence alone does not establish causation.
 
     assert h3["confidence"] == 0.0
-
-    assert h3["supporting_evidence"] == [
-        "E4",
-    ]
-
+    assert h3["supporting_evidence"] == []
     assert h3["contradicting_evidence"] == []
 
     # --------------------------------------------------
@@ -164,9 +170,6 @@ def test_investigate_endpoint():
     # --------------------------------------------------
 
     assert len(data["challenges"]) == 3
-
-    # The challenger is now generic.
-    # Do not test H1/H2/H3-specific wording.
 
     challenge_ids = {
         challenge["hypothesis_id"]
@@ -204,9 +207,7 @@ def test_investigate_endpoint():
 
     causal_graph = data["causal_graph"]
 
-    # --------------------------------------------------
     # Nodes
-    # --------------------------------------------------
 
     assert len(causal_graph["nodes"]) >= 6
 
@@ -216,22 +217,13 @@ def test_investigate_endpoint():
     }
 
     assert "deployment-v42" in node_ids
-
     assert "database-connections" in node_ids
-
     assert "connection-failure" in node_ids
-
     assert "http-500" in node_ids
-
     assert "api-latency" in node_ids
-
-    # Generic hypothesis node
-
     assert "hypothesis-H1" in node_ids
 
-    # --------------------------------------------------
     # Edges
-    # --------------------------------------------------
 
     assert len(causal_graph["edges"]) >= 4
 
@@ -249,7 +241,7 @@ def test_investigate_endpoint():
     ) in edge_pairs
 
     assert (
-        "database-connections",
+        "connection-failure",
         "hypothesis-H1",
     ) in edge_pairs
 
@@ -272,8 +264,7 @@ def test_investigate_endpoint():
         for edge in causal_graph["edges"]
         if (
             edge["source"] == "deployment-v42"
-            and edge["target"]
-            == "database-connections"
+            and edge["target"] == "database-connections"
         )
     )
 
@@ -286,25 +277,21 @@ def test_investigate_endpoint():
         edge
         for edge in causal_graph["edges"]
         if (
-            edge["source"]
-            == "database-connections"
-            and edge["target"]
-            == "hypothesis-H1"
+            edge["source"] == "connection-failure"
+            and edge["target"] == "hypothesis-H1"
         )
     )
 
     assert connection_edge["evidence"] == [
-        "E1",
+        "E3",
     ]
 
     failure_edge = next(
         edge
         for edge in causal_graph["edges"]
         if (
-            edge["source"]
-            == "hypothesis-H1"
-            and edge["target"]
-            == "connection-failure"
+            edge["source"] == "hypothesis-H1"
+            and edge["target"] == "connection-failure"
         )
     )
 
@@ -326,11 +313,9 @@ def test_investigate_endpoint():
     for hypothesis in data["hypotheses"]:
 
         for evidence_id in hypothesis["supporting_evidence"]:
-
             assert evidence_id in valid_evidence_ids
 
         for evidence_id in hypothesis["contradicting_evidence"]:
-
             assert evidence_id in valid_evidence_ids
 
     # Every causal edge evidence reference must exist.
@@ -338,7 +323,6 @@ def test_investigate_endpoint():
     for edge in causal_graph["edges"]:
 
         for evidence_id in edge["evidence"]:
-
             assert evidence_id in valid_evidence_ids
 
     # --------------------------------------------------
@@ -356,13 +340,11 @@ def test_investigate_endpoint():
     # Recommended next steps
     # --------------------------------------------------
 
-    assert (
-        len(data["recommended_next_steps"])
-        > 0
-    )
+    assert len(data["recommended_next_steps"]) > 0
 
 
 def test_investigator_receives_sanitized_incident(monkeypatch):
+
     from app.api import routes
     from app.models.incident import IncidentScenario
 
@@ -371,8 +353,14 @@ def test_investigator_receives_sanitized_incident(monkeypatch):
     original_investigate = routes.investigator.investigate
 
     def inspect_incident(incident, evidence):
+
         captured["scenario"] = incident.scenario
-        return original_investigate(incident=incident, evidence=evidence)
+        captured["evidence_profile"] = incident.evidence_profile
+
+        return original_investigate(
+            incident=incident,
+            evidence=evidence,
+        )
 
     monkeypatch.setattr(
         routes.investigator,
@@ -385,27 +373,45 @@ def test_investigator_receives_sanitized_incident(monkeypatch):
         "service": "payment-api",
         "severity": "HIGH",
         "started_at": "2026-09-22T10:30:00",
-        "symptoms": ["API latency increased"],
-        "affected_services": ["payment-api"],
+        "symptoms": [
+            "API latency increased",
+        ],
+        "affected_services": [
+            "payment-api",
+        ],
         "description": "Payment API experiencing elevated latency.",
         "scenario": IncidentScenario.CONNECTION_POOL_EXHAUSTION.value,
+        "evidence_profile": {
+            "database_connections": 495,
+        },
     }
 
-    response = client.post("/api/v1/investigate", json=payload)
+    response = client.post(
+        "/api/v1/investigate",
+        json=payload,
+    )
 
     assert response.status_code == 200
+
     assert captured["scenario"] is None
+    assert captured["evidence_profile"] is None
+
     assert response.json()["incident"]["scenario"] is None
+    assert response.json()["incident"]["evidence_profile"] is None
 
 
 def test_llm_investigator_receives_sanitized_incident(monkeypatch):
+
     from app.api import routes
     from app.models.incident import IncidentScenario
 
     captured = {}
 
     def fake_investigate_with_llm(incident, evidence):
+
         captured["scenario"] = incident.scenario
+        captured["evidence_profile"] = incident.evidence_profile
+
         # Return a valid InvestigationResult without calling Bedrock.
         return routes.investigator.investigate(
             incident=incident,
@@ -423,10 +429,25 @@ def test_llm_investigator_receives_sanitized_incident(monkeypatch):
         "service": "payment-api",
         "severity": "HIGH",
         "started_at": "2026-09-22T10:30:00",
-        "symptoms": ["API latency increased"],
-        "affected_services": ["payment-api"],
+        "symptoms": [
+            "API latency increased",
+        ],
+        "affected_services": [
+            "payment-api",
+        ],
         "description": "Payment API experiencing elevated latency.",
         "scenario": IncidentScenario.CONNECTION_POOL_EXHAUSTION.value,
+        "evidence_profile": {
+            "database_connections": 495,
+            "database_cpu": 42,
+            "application_error": (
+                "Unable to acquire database connection"
+            ),
+            "deployment": {
+                "version": "v42",
+                "service": "payment-api",
+            },
+        },
     }
 
     response = client.post(
@@ -435,5 +456,9 @@ def test_llm_investigator_receives_sanitized_incident(monkeypatch):
     )
 
     assert response.status_code == 200
+
     assert captured["scenario"] is None
+    assert captured["evidence_profile"] is None
+
     assert response.json()["incident"]["scenario"] is None
+    assert response.json()["incident"]["evidence_profile"] is None
