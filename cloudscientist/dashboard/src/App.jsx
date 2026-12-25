@@ -10,58 +10,127 @@ import {
 } from "lucide-react";
 import "./App.css";
 
+function formatEvidenceValue(value) {
+  if (value === null || value === undefined) {
+    return "Not available";
+  }
+
+  if (typeof value === "object") {
+    return JSON.stringify(value, null, 2);
+  }
+
+  return String(value);
+}
+
 function App() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
+  const [mode, setMode] = useState("deterministic");
+
+  const [incident, setIncident] = useState({
+    incident_id: "INC-001",
+    service: "payment-api",
+    severity: "HIGH",
+    started_at: "2026-09-22T10:30",
+    symptoms:
+      "API latency increased\nHTTP 500 errors increased\nDatabase connections increased",
+    affected_services: "payment-api\norders-api\npostgres-db",
+    description:
+      "Payment API experiencing elevated latency and errors.",
+  });
+
+  // This field contains only explicitly supplied observations.
+  // An empty object intentionally prevents scenario-based simulation.
+  const [evidenceProfile, setEvidenceProfile] = useState("{}");
+
+  const updateIncident = (field, value) => {
+    setIncident((previous) => ({
+      ...previous,
+      [field]: value,
+    }));
+  };
 
   const investigateIncident = async () => {
     setLoading(true);
     setError(null);
     setResult(null);
 
-    const payload = {
-      incident_id: "INC-001",
-      service: "payment-api",
-      severity: "HIGH",
-      started_at: "2026-09-22T10:30:00",
-
-      symptoms: [
-        "API latency increased",
-        "HTTP 500 errors increased",
-        "Database connections increased",
-      ],
-
-      affected_services: [
-        "payment-api",
-        "orders-api",
-        "postgres-db",
-      ],
-
-      description:
-        "Payment API experiencing elevated latency and errors.",
-    };
-
     try {
-      const response = await axios.post(
-        "http://127.0.0.1:8000/api/v1/investigate",
-        payload
-      );
+      let parsedEvidence;
 
+      try {
+        parsedEvidence = JSON.parse(evidenceProfile);
+      } catch {
+        throw new Error("Observed evidence must contain valid JSON.");
+      }
+
+      if (
+        parsedEvidence === null ||
+        Array.isArray(parsedEvidence) ||
+        typeof parsedEvidence !== "object"
+      ) {
+        throw new Error("Observed evidence must be a JSON object.");
+      }
+
+      const symptoms = incident.symptoms
+        .split("\n")
+        .map((item) => item.trim())
+        .filter(Boolean);
+
+      const affectedServices = incident.affected_services
+        .split("\n")
+        .map((item) => item.trim())
+        .filter(Boolean);
+
+      if (
+        !incident.incident_id.trim() ||
+        !incident.service.trim() ||
+        !incident.started_at ||
+        !incident.description.trim() ||
+        symptoms.length === 0 ||
+        affectedServices.length === 0
+      ) {
+        throw new Error(
+          "Please complete all required incident fields and provide at least one symptom and affected service."
+        );
+      }
+
+      const payload = {
+        incident_id: incident.incident_id.trim(),
+        service: incident.service.trim(),
+        severity: incident.severity,
+        started_at: new Date(incident.started_at).toISOString(),
+        symptoms,
+        affected_services: affectedServices,
+        description: incident.description.trim(),
+        evidence_profile: parsedEvidence,
+      };
+
+      const endpoint =
+        mode === "llm"
+          ? "/api/v1/investigate/llm"
+          : "/api/v1/investigate";
+
+      const response = await axios.post(endpoint, payload);
       setResult(response.data);
     } catch (err) {
       console.error("Investigation error:", err);
 
       if (err.response) {
+        const detail = err.response.data?.detail;
         setError(
-          `API error: ${err.response.status} ${err.response.statusText}`
-        );
-      } else if (err.request) {
-        setError(
-          "Could not connect to the CloudScientist API. Make sure FastAPI is running."
+          `API error: ${err.response.status} - ${
+            typeof detail === "string"
+              ? detail
+              : err.response.statusText || "Request failed"
+          }`
         );
       } else {
-        setError("An unexpected error occurred.");
+        setError(
+          err.message ||
+            "Could not connect to the CloudScientist API. Make sure FastAPI is running."
+        );
       }
     } finally {
       setLoading(false);
@@ -86,85 +155,183 @@ function App() {
 
         <div className="status">
           <span className="status-dot"></span>
-          System Online
+          {loading ? "Investigation Running" : result ? "Results Available" : "Dashboard Ready"}
         </div>
       </header>
 
       {/* ==================================================
-          INCIDENT
+          INCIDENT CONFIGURATION
       ================================================== */}
 
       <section className="incident-card">
-
         <div className="section-title">
           <AlertTriangle size={22} />
-          <h2>Active Incident</h2>
+          <h2>Investigation Configuration</h2>
         </div>
 
         <div className="incident-grid">
+          <label className="form-field">
+            Incident ID
+            <input
+              type="text"
+              value={incident.incident_id}
+              onChange={(event) => updateIncident("incident_id", event.target.value)}
+              required
+            />
+          </label>
 
-          <div>
-            <span>Incident ID</span>
-            <strong>INC-001</strong>
-          </div>
+          <label className="form-field">
+            Service
+            <input
+              type="text"
+              value={incident.service}
+              onChange={(event) => updateIncident("service", event.target.value)}
+              required
+            />
+          </label>
 
-          <div>
-            <span>Service</span>
-            <strong>payment-api</strong>
-          </div>
+          <label className="form-field">
+            Severity
+            <select
+              value={incident.severity}
+              onChange={(event) => updateIncident("severity", event.target.value)}
+            >
+              <option value="LOW">LOW</option>
+              <option value="MEDIUM">MEDIUM</option>
+              <option value="HIGH">HIGH</option>
+              <option value="CRITICAL">CRITICAL</option>
+            </select>
+          </label>
 
-          <div>
-            <span>Severity</span>
-            <strong className="severity-high">
-              HIGH
-            </strong>
-          </div>
-
-          <div>
-            <span>Status</span>
-            <strong>
-              {loading
-                ? "Investigating"
-                : result
-                  ? "Investigation Complete"
-                  : "Ready"}
-            </strong>
-          </div>
-
+          <label className="form-field">
+            Incident start
+            <input
+              type="datetime-local"
+              value={incident.started_at}
+              onChange={(event) => updateIncident("started_at", event.target.value)}
+              required
+            />
+          </label>
         </div>
 
-        {/* ==================================================
-            SYMPTOMS
-        ================================================== */}
+        <label className="form-field">
+          Description
+          <textarea
+            rows={3}
+            value={incident.description}
+            onChange={(event) => updateIncident("description", event.target.value)}
+            required
+          />
+        </label>
 
-        <div className="symptoms">
+        <label className="form-field">
+          Symptoms (one per line)
+          <textarea
+            rows={4}
+            value={incident.symptoms}
+            onChange={(event) => updateIncident("symptoms", event.target.value)}
+            required
+          />
+        </label>
 
-          <h3>Observed Symptoms</h3>
+        <label className="form-field">
+          Affected services (one per line)
+          <textarea
+            rows={3}
+            value={incident.affected_services}
+            onChange={(event) => updateIncident("affected_services", event.target.value)}
+            required
+          />
+        </label>
 
-          <ul>
-            <li>API latency increased</li>
-            <li>HTTP 500 errors increased</li>
-            <li>Database connections increased</li>
-          </ul>
+        <label className="form-field">
+          Observed evidence profile (JSON)
+          <textarea
+            rows={7}
+            value={evidenceProfile}
+            onChange={(event) => setEvidenceProfile(event.target.value)}
+            spellCheck={false}
+            className="evidence-json-input"
+          />
+          <small>
+            Supply only explicitly observed telemetry. Leave as {"{}"} when
+            no telemetry is available; incident descriptions are not verified
+            telemetry.
+          </small>
+        </label>
 
+        <div className="section-title">
+          <Activity size={20} />
+          <h3>Investigation Engine</h3>
         </div>
 
-        {/* ==================================================
-            INVESTIGATE BUTTON
-        ================================================== */}
+        <label className="form-field">
+          Investigation mode
+          <select value={mode} onChange={(event) => setMode(event.target.value)}>
+            <option value="deterministic">Deterministic Investigation</option>
+            <option value="llm">LLM-Assisted Investigation (Amazon Bedrock)</option>
+          </select>
+        </label>
+
+        {mode === "llm" && (
+          <p className="form-note">
+            LLM-assisted investigations call Amazon Bedrock and may incur AWS
+            usage charges.
+          </p>
+        )}
 
         <button
           className="investigate-button"
           onClick={investigateIncident}
           disabled={loading}
+          type="button"
         >
           <Search size={18} />
-
-          {loading
-            ? "Investigating..."
-            : "Investigate Incident"}
+          {loading ? "Investigating..." : "Run Investigation"}
         </button>
 
+        <div className="active-incident-summary">
+          <h3>Current Incident</h3>
+          <div className="incident-grid">
+            <div>
+              <span>Incident ID</span>
+              <strong>{incident.incident_id || "Not set"}</strong>
+            </div>
+            <div>
+              <span>Service</span>
+              <strong>{incident.service || "Not set"}</strong>
+            </div>
+            <div>
+              <span>Severity</span>
+              <strong className={`severity-${incident.severity.toLowerCase()}`}>
+                {incident.severity}
+              </strong>
+            </div>
+            <div>
+              <span>Status</span>
+              <strong>
+                {loading
+                  ? "Investigating"
+                  : result
+                    ? "Investigation Complete"
+                    : "Ready"}
+              </strong>
+            </div>
+          </div>
+
+          <div className="symptoms">
+            <h3>Configured Symptoms</h3>
+            <ul>
+              {incident.symptoms
+                .split("\n")
+                .map((item) => item.trim())
+                .filter(Boolean)
+                .map((symptom, index) => (
+                  <li key={`${index}-${symptom}`}>{symptom}</li>
+                ))}
+            </ul>
+          </div>
+        </div>
       </section>
 
       {/* ==================================================
@@ -244,9 +411,15 @@ function App() {
                         {item.description}
                       </p>
 
-                      <strong>
-                        Value: {String(item.value)}
-                      </strong>
+                      <div className="evidence-value">
+                        <strong>Value:</strong>
+
+                        {typeof item.value === "object" && item.value !== null ? (
+                          <pre>{formatEvidenceValue(item.value)}</pre>
+                        ) : (
+                          <span>{formatEvidenceValue(item.value)}</span>
+                        )}
+                      </div>
 
                     </div>
                   )
@@ -254,6 +427,240 @@ function App() {
 
             </div>
 
+          </section>
+          {/* ==================================================
+              EVIDENCE TIMELINE
+          ================================================== */}
+
+          <section className="timeline-section">
+            <div className="section-title">
+              <Activity size={22} />
+              <h2>Evidence Timeline</h2>
+            </div>
+
+            <p className="timeline-explanation">
+              Evidence is positioned relative to the incident start only when
+              its timestamp is available. Unknown timestamps are not inferred.
+            </p>
+
+            <div className="timeline">
+              {result.evidence_timeline?.items?.length ? (
+                result.evidence_timeline.items.map((item) => {
+                  const timestamp = item.evidence?.timestamp;
+                  const parsedTimestamp = timestamp
+                    ? new Date(timestamp)
+                    : null;
+
+                  const hasValidTimestamp =
+                    parsedTimestamp !== null &&
+                    !Number.isNaN(parsedTimestamp.getTime());
+
+                  const offset = item.minutes_from_incident_start;
+                  const hasValidOffset =
+                    typeof offset === "number" &&
+                    Number.isFinite(offset);
+
+                  const phase = item.phase || "unknown";
+
+                  return (
+                    <div
+                      className="timeline-item"
+                      key={item.evidence.evidence_id}
+                    >
+                      <div className={`timeline-marker ${phase}`} />
+
+                      <div className="timeline-card">
+                        <div className="timeline-header">
+                          <strong>{item.evidence.metric}</strong>
+
+                          <span className={`timeline-phase ${phase}`}>
+                            {phase.replaceAll("_", " ")}
+                          </span>
+                        </div>
+
+                        <p>{item.evidence.description}</p>
+
+                        <div className="timeline-meta">
+                          <span>
+                            {hasValidTimestamp
+                              ? parsedTimestamp.toLocaleString()
+                              : "Unknown timestamp"}
+                          </span>
+
+                          <span>
+                            {hasValidOffset
+                              ? `${offset > 0 ? "+" : ""}${offset.toFixed(1)} min`
+                              : "Relative time unavailable"}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              ) : (
+                <p className="empty-state">
+                  No timeline evidence available.
+                </p>
+              )}
+            </div>
+          </section>
+
+          {/* ==================================================
+              EVIDENCE QUALITY ASSESSMENT
+          ================================================== */}
+
+          <section className="quality-section">
+            <div className="section-title">
+              <SearchCheck size={22} />
+              <h2>Evidence Quality Assessment</h2>
+            </div>
+
+            <div className="quality-overview">
+              <span>Overall Evidence Quality</span>
+              <strong className={`quality-level ${result.evidence_quality?.overall_assessment || "unknown"}`}>
+                {result.evidence_quality?.overall_assessment || "Unknown"}
+              </strong>
+            </div>
+
+            <div className="assessment-explanation">
+              <strong>What does evidence quality measure?</strong>
+              <p>
+                Evidence quality evaluates the collected observations based
+                on their strength, freshness, and temporal relevance. A
+                High rating describes the quality of the available evidence;
+                it does not mean that a root cause has been confirmed.
+              </p>
+            </div>
+
+            <h3 className="quality-subtitle">Individual Evidence Quality</h3>
+
+            <div className="quality-grid">
+              {result.evidence_quality?.items?.length ? (
+                result.evidence_quality.items.map((item) => (
+                  <div className="quality-card" key={item.evidence_id}>
+                    <div className="quality-card-header">
+                      <strong>{item.evidence_id}</strong>
+                      <span>{result.evidence.find(
+                        (e) => e.evidence_id === item.evidence_id
+                      )?.metric || "Evidence"}</span>
+                    </div>
+
+                    <div className="quality-property">
+                      <span>Strength</span>
+                      <strong className={`quality-level ${item.evidence_strength}`}>
+                        {item.evidence_strength}
+                      </strong>
+                    </div>
+
+                    <div className="quality-property">
+                      <span>Freshness</span>
+                      <strong className={`quality-level ${item.freshness}`}>
+                        {item.freshness}
+                      </strong>
+                    </div>
+
+                    <div className="quality-property">
+                      <span>Temporal Relevance</span>
+                      <strong className={`quality-level ${item.temporal_relevance}`}>
+                        {item.temporal_relevance}
+                      </strong>
+                    </div>
+
+                    {item.issues?.length > 0 && (
+                      <div className="quality-issues">
+                        <strong>Issues</strong>
+                        <ul>
+                          {item.issues.map((issue, index) => (
+                            <li key={index}>{issue}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                ))
+              ) : (
+                <p className="empty-state">No evidence quality data available.</p>
+              )}
+            </div>
+
+            <h3 className="quality-subtitle">Hypothesis Completeness</h3>
+
+            <div className="assessment-explanation completeness-explanation">
+              <strong>What does hypothesis completeness measure?</strong>
+              <p>
+                Completeness measures how much of the telemetry required
+                to investigate each hypothesis is available. Missing
+                telemetry reduces completeness. A high percentage does
+                not prove the hypothesis or establish causation.
+              </p>
+            </div>
+
+            <div className="completeness-grid">
+              {result.evidence_quality?.hypothesis_completeness?.length ? (
+                result.evidence_quality.hypothesis_completeness.map((item) => (
+                  <div className="completeness-card" key={item.hypothesis_id}>
+                    <div className="completeness-header">
+                      <strong>{item.hypothesis_id}</strong>
+                      <strong>
+                        {Math.round(item.completeness_ratio * 100)}%
+                      </strong>
+                    </div>
+
+                    <div className="completeness-track">
+                      <div
+                        className="completeness-fill"
+                        style={{
+                          width: `${item.completeness_ratio * 100}%`,
+                        }}
+                      />
+                    </div>
+
+                    <div className="completeness-details">
+                      <div>
+                        <h4>Available Telemetry</h4>
+                        {item.available_telemetry.length > 0 ? (
+                          <ul>
+                            {item.available_telemetry.map((metric, index) => (
+                              <li key={index}>{metric}</li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p>None available</p>
+                        )}
+                      </div>
+
+                      <div>
+                        <h4>Missing Telemetry</h4>
+                        {item.missing_telemetry.length > 0 ? (
+                          <ul>
+                            {item.missing_telemetry.map((metric, index) => (
+                              <li key={index}>{metric}</li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p>None missing</p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <p className="empty-state">
+                  No hypothesis completeness data available.
+                </p>
+              )}
+            </div>
+
+            {result.evidence_quality?.missing_information?.length > 0 && (
+              <div className="missing-information">
+                <h3>Missing Information</h3>
+                <ul>
+                  {result.evidence_quality.missing_information.map((item, index) => (
+                    <li key={index}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </section>
 
           {/* ==================================================
@@ -592,7 +999,7 @@ function App() {
               <Activity size={22} />
 
               <h2>
-                Causal Reasoning
+                Evidence and Causal Reasoning
               </h2>
 
             </div>
@@ -633,8 +1040,14 @@ function App() {
                 <div className="causal-relationships">
 
                   <h3>
-                    Causal Relationships
+                    Evidence and Causal Relationships
                   </h3>
+
+                  <p className="causal-explanation">
+                    Evidence-support relationships show which observations
+                    support a hypothesis. Potential causal relationships
+                    represent possible mechanisms, not confirmed causation.
+                  </p>
 
                   {result.causal_graph.edges &&
                     result.causal_graph.edges.map(
@@ -654,9 +1067,27 @@ function App() {
                               edge.target
                           );
 
+                        const relationship = String(
+                          edge.relationship || "unspecified"
+                        ).toLowerCase();
+
+                        const relationshipLabels = {
+                          supports: "Evidence supports this hypothesis",
+                          could_cause: "Potential causal relationship",
+                          could_contribute_to:
+                            "Potential contributing relationship",
+                        };
+
+                        const relationshipLabel =
+                          relationshipLabels[relationship] ||
+                          `Relationship: ${relationship.replaceAll("_", " ")}`;
+
+                        const relationshipClass =
+                          relationship.replace(/[^a-z0-9_-]/g, "-");
+
                         return (
                           <div
-                            className="causal-edge"
+                            className={`causal-edge ${relationshipClass}`}
                             key={`${edge.source}-${edge.target}-${index}`}
                           >
 
@@ -682,8 +1113,10 @@ function App() {
 
                             </div>
 
-                            <div className="causal-relationship">
-                              {edge.relationship}
+                            <div
+                              className={`causal-relationship ${relationshipClass}`}
+                            >
+                              {relationshipLabel}
                             </div>
 
                             <div className="causal-evidence">
