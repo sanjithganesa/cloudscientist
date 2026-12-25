@@ -1,5 +1,8 @@
 
-from fastapi import APIRouter
+import logging
+
+from botocore.exceptions import BotoCoreError, ClientError
+from fastapi import APIRouter, HTTPException
 
 from app.agents.evidence_agent import EvidenceAgent
 from app.agents.investigator import InvestigatorAgent
@@ -9,6 +12,8 @@ from app.core.config import AWS_REGION, BEDROCK_MODEL_ID
 from app.models.incident import Incident, sanitize_incident
 from app.models.investigation import InvestigationResult
 
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -36,10 +41,8 @@ def prepare_investigation(incident: Incident):
     the investigator.
     """
 
-    # Collect evidence using the original profile.
     evidence = evidence_agent.collect_observed(incident)
 
-    # Remove scenario and raw evidence profile before investigation.
     safe_incident = sanitize_incident(incident).model_copy(
         update={
             "evidence_profile": None,
@@ -56,14 +59,23 @@ def prepare_investigation(incident: Incident):
 def investigate_incident(incident: Incident):
     """Deterministic baseline investigation."""
 
-    safe_incident, evidence = prepare_investigation(incident)
+    try:
+        safe_incident, evidence = prepare_investigation(incident)
 
-    result = investigator.investigate(
-        incident=safe_incident,
-        evidence=evidence,
-    )
+        result = investigator.investigate(
+            incident=safe_incident,
+            evidence=evidence,
+        )
 
-    return result
+        return result
+
+    except Exception as exc:
+        logger.exception("Deterministic investigation failed")
+
+        raise HTTPException(
+            status_code=500,
+            detail="Investigation failed due to an internal server error.",
+        ) from exc
 
 
 @router.post(
@@ -73,11 +85,28 @@ def investigate_incident(incident: Incident):
 def investigate_incident_with_llm(incident: Incident):
     """LLM-assisted investigation using Amazon Nova 2 Lite."""
 
-    safe_incident, evidence = prepare_investigation(incident)
+    try:
+        safe_incident, evidence = prepare_investigation(incident)
 
-    result = llm_investigator_agent.investigate_with_llm(
-        incident=safe_incident,
-        evidence=evidence,
-    )
+        result = llm_investigator_agent.investigate_with_llm(
+            incident=safe_incident,
+            evidence=evidence,
+        )
 
-    return result
+        return result
+
+    except (ClientError, BotoCoreError) as exc:
+        logger.exception("Amazon Bedrock service failure")
+
+        raise HTTPException(
+            status_code=503,
+            detail="The LLM investigation service is currently unavailable.",
+        ) from exc
+
+    except Exception as exc:
+        logger.exception("LLM investigation failed")
+
+        raise HTTPException(
+            status_code=500,
+            detail="LLM investigation failed due to an internal server error.",
+        ) from exc
