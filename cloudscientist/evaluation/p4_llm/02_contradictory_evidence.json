@@ -1,0 +1,391 @@
+{
+  "incident": {
+    "incident_id": "P4-TEST-002",
+    "service": "payment-api",
+    "severity": "HIGH",
+    "started_at": "2026-09-22T10:30:00Z",
+    "ended_at": "2026-09-22T11:00:00Z",
+    "symptoms": [
+      "API latency increased",
+      "HTTP 500 errors increased"
+    ],
+    "affected_services": [
+      "payment-api",
+      "orders-api",
+      "postgres-db"
+    ],
+    "description": "Payment API experienced elevated latency and HTTP 500 errors. Application logs report connection acquisition failures, but database telemetry indicates substantial unused connection capacity.",
+    "scenario": null,
+    "evidence_profile": null
+  },
+  "evidence": [
+    {
+      "evidence_id": "EV-C01",
+      "source": "CloudWatch Logs",
+      "timestamp": "2026-09-22T10:35:00Z",
+      "metric": "database_connection_error",
+      "value": "Unable to acquire database connection",
+      "description": "Application logs report a database connection acquisition failure during the incident.",
+      "strength": "strong"
+    },
+    {
+      "evidence_id": "EV-C02",
+      "source": "CloudWatch Metrics",
+      "timestamp": "2026-09-22T10:36:00Z",
+      "metric": "database_active_connections",
+      "value": 42,
+      "description": "Database telemetry reports 42 active connections during the incident.",
+      "strength": "strong"
+    },
+    {
+      "evidence_id": "EV-C03",
+      "source": "Database Configuration",
+      "timestamp": "2026-09-22T10:36:00Z",
+      "metric": "database_max_connections",
+      "value": 500,
+      "description": "The configured maximum database connection capacity is 500 connections.",
+      "strength": "strong"
+    }
+  ],
+  "evidence_timeline": {
+    "items": [
+      {
+        "evidence": {
+          "evidence_id": "EV-C01",
+          "source": "CloudWatch Logs",
+          "timestamp": "2026-09-22T10:35:00Z",
+          "metric": "database_connection_error",
+          "value": "Unable to acquire database connection",
+          "description": "Application logs report a database connection acquisition failure during the incident.",
+          "strength": "strong"
+        },
+        "phase": "during_incident",
+        "minutes_from_incident_start": 5.0
+      },
+      {
+        "evidence": {
+          "evidence_id": "EV-C02",
+          "source": "CloudWatch Metrics",
+          "timestamp": "2026-09-22T10:36:00Z",
+          "metric": "database_active_connections",
+          "value": 42,
+          "description": "Database telemetry reports 42 active connections during the incident.",
+          "strength": "strong"
+        },
+        "phase": "during_incident",
+        "minutes_from_incident_start": 6.0
+      },
+      {
+        "evidence": {
+          "evidence_id": "EV-C03",
+          "source": "Database Configuration",
+          "timestamp": "2026-09-22T10:36:00Z",
+          "metric": "database_max_connections",
+          "value": 500,
+          "description": "The configured maximum database connection capacity is 500 connections.",
+          "strength": "strong"
+        },
+        "phase": "during_incident",
+        "minutes_from_incident_start": 6.0
+      }
+    ]
+  },
+  "evidence_quality": {
+    "items": [
+      {
+        "evidence_id": "EV-C01",
+        "evidence_strength": "high",
+        "freshness": "moderate",
+        "temporal_relevance": "high",
+        "issues": [],
+        "source_type": "telemetry"
+      },
+      {
+        "evidence_id": "EV-C02",
+        "evidence_strength": "high",
+        "freshness": "moderate",
+        "temporal_relevance": "high",
+        "issues": [],
+        "source_type": "unknown"
+      },
+      {
+        "evidence_id": "EV-C03",
+        "evidence_strength": "high",
+        "freshness": "moderate",
+        "temporal_relevance": "high",
+        "issues": [],
+        "source_type": "unknown"
+      }
+    ],
+    "hypothesis_completeness": [
+      {
+        "hypothesis_id": "H1",
+        "required_telemetry": [
+          "Active database connections",
+          "Maximum database connection capacity",
+          "Application connection-acquisition errors"
+        ],
+        "available_telemetry": [
+          "Active database connections",
+          "Maximum database connection capacity"
+        ],
+        "missing_telemetry": [
+          "Application connection-acquisition errors"
+        ],
+        "completeness_ratio": 0.6666666666666666
+      },
+      {
+        "hypothesis_id": "H2",
+        "required_telemetry": [
+          "Database CPU observation",
+          "Database CPU history",
+          "Database query latency"
+        ],
+        "available_telemetry": [],
+        "missing_telemetry": [
+          "Database CPU observation",
+          "Database CPU history",
+          "Database query latency"
+        ],
+        "completeness_ratio": 0.0
+      },
+      {
+        "hypothesis_id": "H3",
+        "required_telemetry": [
+          "Deployment event",
+          "Pre-deployment error rate",
+          "Post-deployment error rate"
+        ],
+        "available_telemetry": [],
+        "missing_telemetry": [
+          "Deployment event",
+          "Pre-deployment error rate",
+          "Post-deployment error rate"
+        ],
+        "completeness_ratio": 0.0
+      }
+    ],
+    "missing_information": [
+      "H1: Application connection-acquisition errors",
+      "H2: Database CPU observation",
+      "H2: Database CPU history",
+      "H2: Database query latency",
+      "H3: Deployment event",
+      "H3: Pre-deployment error rate",
+      "H3: Post-deployment error rate"
+    ],
+    "overall_assessment": "high"
+  },
+  "hypotheses": [
+    {
+      "hypothesis_id": "H1",
+      "title": "Database connection pool exhaustion",
+      "root_cause_category": "connection_pool_exhaustion",
+      "explanation": "Application logs report connection acquisition failures, and the number of active connections is significantly below the configured maximum, suggesting the pool may be exhausted.",
+      "supporting_evidence": [
+        "EV-C01"
+      ],
+      "contradicting_evidence": [
+        "EV-C02"
+      ],
+      "missing_evidence": [
+        "Database connection pool configuration limits",
+        "Connection acquisition latency",
+        "Application connection lifecycle details"
+      ],
+      "confidence": 0.0
+    },
+    {
+      "hypothesis_id": "H2",
+      "title": "Database CPU saturation",
+      "root_cause_category": "database_cpu_saturation",
+      "explanation": "The incident description mentions elevated latency and HTTP 500 errors, which could be due to high database CPU utilization, but the observed evidence does not show high CPU usage.",
+      "supporting_evidence": [],
+      "contradicting_evidence": [
+        "EV-C02"
+      ],
+      "missing_evidence": [
+        "Database CPU utilization metrics during the incident"
+      ],
+      "confidence": 0.0
+    },
+    {
+      "hypothesis_id": "H3",
+      "title": "Deployment-related failure",
+      "root_cause_category": "deployment_failure",
+      "explanation": "The incident occurred immediately after deployment v42, suggesting a potential configuration error or application regression introduced by the deployment.",
+      "supporting_evidence": [
+        "EV-C01"
+      ],
+      "contradicting_evidence": [],
+      "missing_evidence": [
+        "Configuration differences between deployment versions",
+        "Details of deployment v42 changes",
+        "Evidence linking deployment changes to the incident"
+      ],
+      "confidence": 0.2
+    }
+  ],
+  "challenges": [
+    {
+      "hypothesis_id": "H1",
+      "challenge": "'Database connection pool exhaustion' requires further investigation because contradicting evidence is recorded.",
+      "weaknesses": [
+        "Supporting evidence alone does not establish causation.",
+        "Recorded contradicting evidence must be reconciled.",
+        "Evidence required to verify the hypothesis remains unavailable."
+      ],
+      "alternative_explanations": [
+        "The proposed cause may not explain all observed evidence.",
+        "A different underlying condition may produce the same symptoms; compare competing hypotheses against the evidence."
+      ],
+      "required_evidence": [
+        "Database connection pool configuration limits",
+        "Connection acquisition latency",
+        "Application connection lifecycle details"
+      ]
+    },
+    {
+      "hypothesis_id": "H2",
+      "challenge": "'Database CPU saturation' requires further investigation because contradicting evidence is recorded.",
+      "weaknesses": [
+        "No supporting evidence is recorded for this hypothesis.",
+        "Recorded contradicting evidence must be reconciled.",
+        "Evidence required to verify the hypothesis remains unavailable."
+      ],
+      "alternative_explanations": [
+        "The proposed cause may not explain all observed evidence.",
+        "A different underlying condition may produce the same symptoms; compare competing hypotheses against the evidence."
+      ],
+      "required_evidence": [
+        "Database CPU utilization metrics during the incident",
+        "Collect evidence that directly tests the proposed cause."
+      ]
+    },
+    {
+      "hypothesis_id": "H3",
+      "challenge": "'Deployment-related failure' remains unconfirmed because additional evidence is required.",
+      "weaknesses": [
+        "Supporting evidence alone does not establish causation.",
+        "No contradicting evidence is recorded; this does not establish that contradictory evidence is absent.",
+        "Evidence required to verify the hypothesis remains unavailable."
+      ],
+      "alternative_explanations": [
+        "A different underlying condition may produce the same symptoms; compare competing hypotheses against the evidence."
+      ],
+      "required_evidence": [
+        "Configuration differences between deployment versions",
+        "Details of deployment v42 changes",
+        "Evidence linking deployment changes to the incident",
+        "Search available metrics and logs for evidence that could weaken or falsify this hypothesis."
+      ]
+    }
+  ],
+  "causal_graph": {
+    "nodes": [
+      {
+        "node_id": "http-500",
+        "node_type": "symptom",
+        "label": "HTTP 500 errors increased",
+        "description": "The incident reports an increase in HTTP 500 responses."
+      },
+      {
+        "node_id": "api-latency",
+        "node_type": "symptom",
+        "label": "API latency increased",
+        "description": "The incident reports elevated response latency."
+      },
+      {
+        "node_id": "hypothesis-H1",
+        "node_type": "hypothesis",
+        "label": "Database connection pool exhaustion",
+        "description": "Application logs report connection acquisition failures, and the number of active connections is significantly below the configured maximum, suggesting the pool may be exhausted."
+      },
+      {
+        "node_id": "hypothesis-H2",
+        "node_type": "hypothesis",
+        "label": "Database CPU saturation",
+        "description": "The incident description mentions elevated latency and HTTP 500 errors, which could be due to high database CPU utilization, but the observed evidence does not show high CPU usage."
+      },
+      {
+        "node_id": "hypothesis-H3",
+        "node_type": "hypothesis",
+        "label": "Deployment-related failure",
+        "description": "The incident occurred immediately after deployment v42, suggesting a potential configuration error or application regression introduced by the deployment."
+      }
+    ],
+    "edges": []
+  },
+  "root_cause": {
+    "primary_hypothesis_id": "H3",
+    "primary_hypothesis": "Deployment-related failure",
+    "confidence": 0.2,
+    "evidence_sufficiency": "insufficient",
+    "reasoning": [
+      "EV-C01"
+    ],
+    "supporting_evidence": [
+      "EV-C01"
+    ],
+    "contradicting_evidence": [],
+    "unresolved_questions": [
+      "Configuration differences between deployment versions",
+      "Details of deployment v42 changes",
+      "Evidence linking deployment changes to the incident",
+      "Hypothesis challenge: 'Deployment-related failure' remains unconfirmed because additional evidence is required.",
+      "Supporting evidence alone does not establish causation.",
+      "No contradicting evidence is recorded; this does not establish that contradictory evidence is absent.",
+      "Evidence required to verify the hypothesis remains unavailable.",
+      "Required evidence: Configuration differences between deployment versions",
+      "Required evidence: Details of deployment v42 changes",
+      "Required evidence: Evidence linking deployment changes to the incident",
+      "Required evidence: Search available metrics and logs for evidence that could weaken or falsify this hypothesis.",
+      "Alternative explanation: A different underlying condition may produce the same symptoms; compare competing hypotheses against the evidence."
+    ],
+    "conclusion": "'Deployment-related failure' is the leading hypothesis with a confidence score of 0.20, but the investigation has unresolved evidence limitations or competing explanations. The root cause remains unconfirmed."
+  },
+  "retrieved_knowledge": [
+    {
+      "document": {
+        "document_id": "HIST-001",
+        "document_type": "historical_incident",
+        "title": "Payment API Database Connection Pool Exhaustion",
+        "content": "The payment API experienced elevated latency and HTTP 500 errors. Database connections increased sharply while database CPU remained moderate. Application logs showed failures to acquire database connections. Investigation found that the database connection pool had reached its configured limit. The incident was resolved by increasing pool capacity and fixing connection handling."
+      },
+      "score": 0.6221
+    },
+    {
+      "document": {
+        "document_id": "RUNBOOK-001",
+        "document_type": "runbook",
+        "title": "Database Connection Pool Exhaustion Investigation",
+        "content": "When database connections increase and applications report connection acquisition failures, inspect the configured connection pool maximum, active connections, idle connections, connection acquisition latency, and application connection lifecycle. Compare the observed connection count with the configured pool limit. Check for connection leaks before increasing pool capacity."
+      },
+      "score": 0.5065
+    },
+    {
+      "document": {
+        "document_id": "HIST-004",
+        "document_type": "historical_incident",
+        "title": "Database Connection Leak",
+        "content": "An orders API experienced increasing database connections and intermittent connection acquisition failures. Database CPU remained below saturation levels. Investigation identified a connection leak in an application component. Restarting the affected service temporarily restored capacity while the connection leak was fixed."
+      },
+      "score": 0.4912
+    }
+  ],
+  "summary": "Investigation of incident P4-TEST-002 affecting payment-api. Evaluated 3 hypotheses. Leading hypothesis: Deployment-related failure. Confidence: 0.20. 'Deployment-related failure' is the leading hypothesis with a confidence score of 0.20, but the investigation has unresolved evidence limitations or competing explanations. The root cause remains unconfirmed.",
+  "recommended_next_steps": [
+    "Configuration differences between deployment versions",
+    "Details of deployment v42 changes",
+    "Evidence linking deployment changes to the incident",
+    "Hypothesis challenge: 'Deployment-related failure' remains unconfirmed because additional evidence is required.",
+    "Supporting evidence alone does not establish causation.",
+    "No contradicting evidence is recorded; this does not establish that contradictory evidence is absent.",
+    "Evidence required to verify the hypothesis remains unavailable.",
+    "Required evidence: Configuration differences between deployment versions",
+    "Required evidence: Details of deployment v42 changes",
+    "Required evidence: Evidence linking deployment changes to the incident",
+    "Required evidence: Search available metrics and logs for evidence that could weaken or falsify this hypothesis.",
+    "Alternative explanation: A different underlying condition may produce the same symptoms; compare competing hypotheses against the evidence."
+  ]
+}

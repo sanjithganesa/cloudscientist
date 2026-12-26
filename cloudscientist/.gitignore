@@ -40,3 +40,11 @@ Thumbs.db
 *.egg-info/
 dist/
 build/
+
+# Local backup files
+*.bak
+*.backup
+
+# Local verification outputs
+cloudscientist-p2-*.txt
+evaluation_latest.txt

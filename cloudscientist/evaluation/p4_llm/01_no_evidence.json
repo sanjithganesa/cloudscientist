@@ -1,0 +1,265 @@
+{
+  "incident": {
+    "incident_id": "P4-TEST-001",
+    "service": "payment-api",
+    "severity": "HIGH",
+    "started_at": "2026-09-22T10:30:00Z",
+    "ended_at": "2026-09-22T11:00:00Z",
+    "symptoms": [
+      "API latency increased",
+      "HTTP 500 errors increased"
+    ],
+    "affected_services": [
+      "payment-api",
+      "orders-api",
+      "postgres-db"
+    ],
+    "description": "Payment API experienced elevated latency and HTTP 500 errors. No verified telemetry has been collected for this test.",
+    "scenario": null,
+    "evidence_profile": null
+  },
+  "evidence": [],
+  "evidence_timeline": {
+    "items": []
+  },
+  "evidence_quality": {
+    "items": [],
+    "hypothesis_completeness": [
+      {
+        "hypothesis_id": "H1",
+        "required_telemetry": [
+          "Active database connections",
+          "Maximum database connection capacity",
+          "Application connection-acquisition errors"
+        ],
+        "available_telemetry": [],
+        "missing_telemetry": [
+          "Active database connections",
+          "Maximum database connection capacity",
+          "Application connection-acquisition errors"
+        ],
+        "completeness_ratio": 0.0
+      },
+      {
+        "hypothesis_id": "H2",
+        "required_telemetry": [
+          "Database CPU observation",
+          "Database CPU history",
+          "Database query latency"
+        ],
+        "available_telemetry": [],
+        "missing_telemetry": [
+          "Database CPU observation",
+          "Database CPU history",
+          "Database query latency"
+        ],
+        "completeness_ratio": 0.0
+      },
+      {
+        "hypothesis_id": "H3",
+        "required_telemetry": [
+          "Deployment event",
+          "Pre-deployment error rate",
+          "Post-deployment error rate"
+        ],
+        "available_telemetry": [],
+        "missing_telemetry": [
+          "Deployment event",
+          "Pre-deployment error rate",
+          "Post-deployment error rate"
+        ],
+        "completeness_ratio": 0.0
+      }
+    ],
+    "missing_information": [
+      "H1: Active database connections",
+      "H1: Maximum database connection capacity",
+      "H1: Application connection-acquisition errors",
+      "H2: Database CPU observation",
+      "H2: Database CPU history",
+      "H2: Database query latency",
+      "H3: Deployment event",
+      "H3: Pre-deployment error rate",
+      "H3: Post-deployment error rate"
+    ],
+    "overall_assessment": "unknown"
+  },
+  "hypotheses": [
+    {
+      "hypothesis_id": "H1",
+      "title": "Database connection pool exhaustion",
+      "root_cause_category": "connection_pool_exhaustion",
+      "explanation": "The payment API experienced elevated latency and HTTP 500 errors. Application logs showed failures to acquire database connections, which aligns with the retrieved knowledge of a previous incident where the database connection pool reached its configured limit.",
+      "supporting_evidence": [],
+      "contradicting_evidence": [],
+      "missing_evidence": [
+        "database connection pool configuration limits",
+        "current database connection count"
+      ],
+      "confidence": 0.0
+    },
+    {
+      "hypothesis_id": "H2",
+      "title": "Database CPU saturation",
+      "root_cause_category": "database_cpu_saturation",
+      "explanation": "The payment API experienced elevated latency and HTTP 500 errors. The retrieved knowledge about the orders API incident showed that database CPU saturation can cause similar symptoms. However, there is no direct evidence of high database CPU utilization for the payment API in the current incident.",
+      "supporting_evidence": [],
+      "contradicting_evidence": [],
+      "missing_evidence": [
+        "current database CPU utilization"
+      ],
+      "confidence": 0.0
+    },
+    {
+      "hypothesis_id": "H3",
+      "title": "Deployment-related failure",
+      "root_cause_category": "deployment_failure",
+      "explanation": "The payment API began returning HTTP 500 errors shortly after deployment version 42. Application logs showed a configuration error introduced by the deployment, which aligns with the retrieved knowledge of a previous incident where a deployment caused a similar issue.",
+      "supporting_evidence": [],
+      "contradicting_evidence": [],
+      "missing_evidence": [
+        "details of the configuration error introduced by deployment version 42",
+        "comparison of configuration between versions"
+      ],
+      "confidence": 0.0
+    }
+  ],
+  "challenges": [
+    {
+      "hypothesis_id": "H1",
+      "challenge": "'Database connection pool exhaustion' lacks recorded supporting evidence and should remain unconfirmed.",
+      "weaknesses": [
+        "No supporting evidence is recorded for this hypothesis.",
+        "No contradicting evidence is recorded; this does not establish that contradictory evidence is absent.",
+        "Evidence required to verify the hypothesis remains unavailable."
+      ],
+      "alternative_explanations": [
+        "A different underlying condition may produce the same symptoms; compare competing hypotheses against the evidence."
+      ],
+      "required_evidence": [
+        "database connection pool configuration limits",
+        "current database connection count",
+        "Collect evidence that directly tests the proposed cause.",
+        "Search available metrics and logs for evidence that could weaken or falsify this hypothesis."
+      ]
+    },
+    {
+      "hypothesis_id": "H2",
+      "challenge": "'Database CPU saturation' lacks recorded supporting evidence and should remain unconfirmed.",
+      "weaknesses": [
+        "No supporting evidence is recorded for this hypothesis.",
+        "No contradicting evidence is recorded; this does not establish that contradictory evidence is absent.",
+        "Evidence required to verify the hypothesis remains unavailable."
+      ],
+      "alternative_explanations": [
+        "A different underlying condition may produce the same symptoms; compare competing hypotheses against the evidence."
+      ],
+      "required_evidence": [
+        "current database CPU utilization",
+        "Collect evidence that directly tests the proposed cause.",
+        "Search available metrics and logs for evidence that could weaken or falsify this hypothesis."
+      ]
+    },
+    {
+      "hypothesis_id": "H3",
+      "challenge": "'Deployment-related failure' lacks recorded supporting evidence and should remain unconfirmed.",
+      "weaknesses": [
+        "No supporting evidence is recorded for this hypothesis.",
+        "No contradicting evidence is recorded; this does not establish that contradictory evidence is absent.",
+        "Evidence required to verify the hypothesis remains unavailable."
+      ],
+      "alternative_explanations": [
+        "A different underlying condition may produce the same symptoms; compare competing hypotheses against the evidence."
+      ],
+      "required_evidence": [
+        "details of the configuration error introduced by deployment version 42",
+        "comparison of configuration between versions",
+        "Collect evidence that directly tests the proposed cause.",
+        "Search available metrics and logs for evidence that could weaken or falsify this hypothesis."
+      ]
+    }
+  ],
+  "causal_graph": {
+    "nodes": [
+      {
+        "node_id": "http-500",
+        "node_type": "symptom",
+        "label": "HTTP 500 errors increased",
+        "description": "The incident reports an increase in HTTP 500 responses."
+      },
+      {
+        "node_id": "api-latency",
+        "node_type": "symptom",
+        "label": "API latency increased",
+        "description": "The incident reports elevated response latency."
+      },
+      {
+        "node_id": "hypothesis-H1",
+        "node_type": "hypothesis",
+        "label": "Database connection pool exhaustion",
+        "description": "The payment API experienced elevated latency and HTTP 500 errors. Application logs showed failures to acquire database connections, which aligns with the retrieved knowledge of a previous incident where the database connection pool reached its configured limit."
+      },
+      {
+        "node_id": "hypothesis-H2",
+        "node_type": "hypothesis",
+        "label": "Database CPU saturation",
+        "description": "The payment API experienced elevated latency and HTTP 500 errors. The retrieved knowledge about the orders API incident showed that database CPU saturation can cause similar symptoms. However, there is no direct evidence of high database CPU utilization for the payment API in the current incident."
+      },
+      {
+        "node_id": "hypothesis-H3",
+        "node_type": "hypothesis",
+        "label": "Deployment-related failure",
+        "description": "The payment API began returning HTTP 500 errors shortly after deployment version 42. Application logs showed a configuration error introduced by the deployment, which aligns with the retrieved knowledge of a previous incident where a deployment caused a similar issue."
+      }
+    ],
+    "edges": []
+  },
+  "root_cause": {
+    "primary_hypothesis_id": "NONE",
+    "primary_hypothesis": "No verified root cause identified",
+    "confidence": 0.0,
+    "evidence_sufficiency": "insufficient",
+    "reasoning": [],
+    "supporting_evidence": [],
+    "contradicting_evidence": [],
+    "unresolved_questions": [
+      "None of the proposed hypotheses has verified supporting evidence.",
+      "Additional evidence is required to distinguish between the competing hypotheses."
+    ],
+    "conclusion": "The available evidence is insufficient to verify a root cause."
+  },
+  "retrieved_knowledge": [
+    {
+      "document": {
+        "document_id": "HIST-003",
+        "document_type": "historical_incident",
+        "title": "Payment API Deployment Failure",
+        "content": "The payment API began returning HTTP 500 errors shortly after deployment version 42. Application logs showed a configuration error introduced by the deployment. Rolling back the deployment restored normal service."
+      },
+      "score": 0.5288
+    },
+    {
+      "document": {
+        "document_id": "HIST-001",
+        "document_type": "historical_incident",
+        "title": "Payment API Database Connection Pool Exhaustion",
+        "content": "The payment API experienced elevated latency and HTTP 500 errors. Database connections increased sharply while database CPU remained moderate. Application logs showed failures to acquire database connections. Investigation found that the database connection pool had reached its configured limit. The incident was resolved by increasing pool capacity and fixing connection handling."
+      },
+      "score": 0.4919
+    },
+    {
+      "document": {
+        "document_id": "HIST-002",
+        "document_type": "historical_incident",
+        "title": "Orders API Database CPU Saturation",
+        "content": "The orders API experienced increased latency and HTTP 500 errors. Database CPU increased above 90 percent and database queries began timing out. Investigation showed that database resource saturation was causing requests to fail. The incident was mitigated by reducing query load and scaling database capacity."
+      },
+      "score": 0.4214
+    }
+  ],
+  "summary": "Investigation of incident P4-TEST-001 affecting payment-api. Evaluated 3 hypotheses. Leading hypothesis: No verified root cause identified. Confidence: 0.00. The available evidence is insufficient to verify a root cause.",
+  "recommended_next_steps": [
+    "None of the proposed hypotheses has verified supporting evidence.",
+    "Additional evidence is required to distinguish between the competing hypotheses."
+  ]
+}

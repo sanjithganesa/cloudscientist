@@ -485,3 +485,57 @@ def test_rejects_duplicate_supporting_evidence_ids():
 
     with pytest.raises(ValueError, match="duplicate supporting evidence IDs"):
         run_with_payload(payload)
+def test_llm_investigator_rejects_mismatched_hypothesis_category():
+
+    class MismatchedCategoryMockLLM(MockLLM):
+
+        def generate(
+            self,
+            prompt,
+            max_tokens=1000,
+            output_schema=None,
+        ):
+            response = super().generate(
+                prompt,
+                max_tokens=max_tokens,
+                output_schema=output_schema,
+            )
+
+            data = json.loads(response["text"])
+
+            # Deliberately assign the deployment category to H2.
+            data["hypotheses"][1]["root_cause_category"] = (
+                "deployment_failure"
+            )
+
+            response["text"] = json.dumps(data)
+            return response
+
+    investigator = LLMInvestigator(
+        llm_client=MismatchedCategoryMockLLM()
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="H2 has incorrect root_cause_category",
+    ):
+        investigator.investigate(
+            incident=create_incident(),
+            evidence=create_evidence(),
+            retrieved_knowledge=create_knowledge(),
+        )
+def test_prompt_defines_fixed_hypothesis_identities():
+
+    investigator = LLMInvestigator(llm_client=MockLLM())
+
+    prompt = investigator.build_prompt(
+        incident=create_incident(),
+        evidence=create_evidence(),
+        retrieved_knowledge=create_knowledge(),
+    )
+
+    assert "HYPOTHESIS IDENTITY CONTRACT" in prompt
+    assert "H1: Database connection pool exhaustion." in prompt
+    assert "H2: Database CPU saturation." in prompt
+    assert "H3: Deployment-related failure." in prompt
+    assert "Do not swap hypothesis IDs" in prompt

@@ -1,0 +1,42 @@
+.git
+.github
+.venv
+venv
+env
+__pycache__
+*.py[cod]
+.pytest_cache
+.coverage
+htmlcov
+.env
+.env.*
+!.env.example
+*.bak
+*.log
+dashboard/node_modules
+dashboard/dist
+tests
+experiments
+evaluation_latest.txt
+evaluation_results.txt
+demo_investigation.py
+
+# AWS and SSH credentials
+.aws/
+**/.aws/
+.ssh/
+**/.ssh/
+*.pem
+*.key
+*.p12
+*.pfx
+.secrets/
+
+# Local dependencies and build artifacts
+node_modules/
+**/node_modules/
+evaluation/
+
+# Operating system files
+.DS_Store
+Thumbs.db

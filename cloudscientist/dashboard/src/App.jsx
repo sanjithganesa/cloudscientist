@@ -42,7 +42,7 @@ function App() {
 
   // This field contains only explicitly supplied observations.
   // An empty object intentionally prevents scenario-based simulation.
-  const [evidenceProfile, setEvidenceProfile] = useState("{}");
+  const [evidenceProfile, setEvidenceProfile] = useState("[]");
 
   const updateIncident = (field, value) => {
     setIncident((previous) => ({
@@ -65,13 +65,48 @@ function App() {
         throw new Error("Observed evidence must contain valid JSON.");
       }
 
-      if (
-        parsedEvidence === null ||
-        Array.isArray(parsedEvidence) ||
-        typeof parsedEvidence !== "object"
-      ) {
-        throw new Error("Observed evidence must be a JSON object.");
+      if (!Array.isArray(parsedEvidence)) {
+        throw new Error("Observed evidence must be a JSON array.");
       }
+
+      const requiredEvidenceFields = [
+        "evidence_id",
+        "source",
+        "metric",
+        "value",
+        "description",
+      ];
+
+      parsedEvidence.forEach((item, index) => {
+        if (
+          item === null ||
+          Array.isArray(item) ||
+          typeof item !== "object"
+        ) {
+          throw new Error(
+            `Evidence item ${index + 1} must be a JSON object.`
+          );
+        }
+
+        const missingFields = requiredEvidenceFields.filter(
+          (field) => !(field in item)
+        );
+
+        if (missingFields.length > 0) {
+          throw new Error(
+            `Evidence item ${index + 1} is missing: ${missingFields.join(", ")}.`
+          );
+        }
+
+        if (
+          item.strength !== undefined &&
+          !["weak", "moderate", "strong"].includes(item.strength)
+        ) {
+          throw new Error(
+            `Evidence item ${index + 1} has an invalid strength. Use weak, moderate, or strong.`
+          );
+        }
+      });
 
       const symptoms = incident.symptoms
         .split("\n")
@@ -104,13 +139,13 @@ function App() {
         symptoms,
         affected_services: affectedServices,
         description: incident.description.trim(),
-        evidence_profile: parsedEvidence,
+        evidence: parsedEvidence,
       };
 
       const endpoint =
         mode === "llm"
-          ? "/api/v1/investigate/llm"
-          : "/api/v1/investigate";
+          ? "/api/v1/customer/investigate/llm"
+          : "/api/v1/customer/investigate";
 
       const response = await axios.post(endpoint, payload);
       setResult(response.data);
@@ -245,7 +280,7 @@ function App() {
         </label>
 
         <label className="form-field">
-          Observed evidence profile (JSON)
+          Observed evidence records (JSON array)
           <textarea
             rows={7}
             value={evidenceProfile}
@@ -254,9 +289,11 @@ function App() {
             className="evidence-json-input"
           />
           <small>
-            Supply only explicitly observed telemetry. Leave as {"{}"} when
-            no telemetry is available; incident descriptions are not verified
-            telemetry.
+            Supply explicitly observed telemetry as an array of evidence
+            records. Use [] when no telemetry is available. Each record
+            requires evidence_id, source, metric, value, and description.
+            timestamp is optional; strength can be weak, moderate, or strong.
+            Incident descriptions are not verified telemetry.
           </small>
         </label>
 

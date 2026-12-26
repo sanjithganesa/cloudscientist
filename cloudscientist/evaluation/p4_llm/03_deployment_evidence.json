@@ -1,0 +1,392 @@
+{
+  "incident": {
+    "incident_id": "P4-TEST-003",
+    "service": "payment-api",
+    "severity": "HIGH",
+    "started_at": "2026-09-22T10:30:00Z",
+    "ended_at": "2026-09-22T11:00:00Z",
+    "symptoms": [
+      "API latency increased",
+      "HTTP 500 errors increased"
+    ],
+    "affected_services": [
+      "payment-api",
+      "orders-api",
+      "postgres-db"
+    ],
+    "description": "Payment API experienced elevated latency and HTTP 500 errors following a deployment. Determine whether the deployment is a plausible explanation.",
+    "scenario": null,
+    "evidence_profile": null
+  },
+  "evidence": [
+    {
+      "evidence_id": "EV-D01",
+      "source": "Deployment System",
+      "timestamp": "2026-09-22T10:28:00Z",
+      "metric": "deployment_event",
+      "value": "payment-api version v43 deployed",
+      "description": "Deployment system records a payment-api v43 deployment shortly before the incident.",
+      "strength": "strong"
+    },
+    {
+      "evidence_id": "EV-D02",
+      "source": "CloudWatch Metrics",
+      "timestamp": "2026-09-22T10:20:00Z",
+      "metric": "http_5xx_error_rate",
+      "value": "0.2%",
+      "description": "Payment API HTTP 5xx error rate before deployment was 0.2%.",
+      "strength": "strong"
+    },
+    {
+      "evidence_id": "EV-D03",
+      "source": "CloudWatch Metrics",
+      "timestamp": "2026-09-22T10:35:00Z",
+      "metric": "http_5xx_error_rate",
+      "value": "8.5%",
+      "description": "Payment API HTTP 5xx error rate after deployment increased to 8.5%.",
+      "strength": "strong"
+    }
+  ],
+  "evidence_timeline": {
+    "items": [
+      {
+        "evidence": {
+          "evidence_id": "EV-D02",
+          "source": "CloudWatch Metrics",
+          "timestamp": "2026-09-22T10:20:00Z",
+          "metric": "http_5xx_error_rate",
+          "value": "0.2%",
+          "description": "Payment API HTTP 5xx error rate before deployment was 0.2%.",
+          "strength": "strong"
+        },
+        "phase": "before_incident",
+        "minutes_from_incident_start": -10.0
+      },
+      {
+        "evidence": {
+          "evidence_id": "EV-D01",
+          "source": "Deployment System",
+          "timestamp": "2026-09-22T10:28:00Z",
+          "metric": "deployment_event",
+          "value": "payment-api version v43 deployed",
+          "description": "Deployment system records a payment-api v43 deployment shortly before the incident.",
+          "strength": "strong"
+        },
+        "phase": "before_incident",
+        "minutes_from_incident_start": -2.0
+      },
+      {
+        "evidence": {
+          "evidence_id": "EV-D03",
+          "source": "CloudWatch Metrics",
+          "timestamp": "2026-09-22T10:35:00Z",
+          "metric": "http_5xx_error_rate",
+          "value": "8.5%",
+          "description": "Payment API HTTP 5xx error rate after deployment increased to 8.5%.",
+          "strength": "strong"
+        },
+        "phase": "during_incident",
+        "minutes_from_incident_start": 5.0
+      }
+    ]
+  },
+  "evidence_quality": {
+    "items": [
+      {
+        "evidence_id": "EV-D02",
+        "evidence_strength": "high",
+        "freshness": "moderate",
+        "temporal_relevance": "moderate",
+        "issues": [],
+        "source_type": "unknown"
+      },
+      {
+        "evidence_id": "EV-D01",
+        "evidence_strength": "high",
+        "freshness": "moderate",
+        "temporal_relevance": "moderate",
+        "issues": [],
+        "source_type": "deployment"
+      },
+      {
+        "evidence_id": "EV-D03",
+        "evidence_strength": "high",
+        "freshness": "moderate",
+        "temporal_relevance": "high",
+        "issues": [],
+        "source_type": "unknown"
+      }
+    ],
+    "hypothesis_completeness": [
+      {
+        "hypothesis_id": "H1",
+        "required_telemetry": [
+          "Active database connections",
+          "Maximum database connection capacity",
+          "Application connection-acquisition errors"
+        ],
+        "available_telemetry": [],
+        "missing_telemetry": [
+          "Active database connections",
+          "Maximum database connection capacity",
+          "Application connection-acquisition errors"
+        ],
+        "completeness_ratio": 0.0
+      },
+      {
+        "hypothesis_id": "H2",
+        "required_telemetry": [
+          "Database CPU observation",
+          "Database CPU history",
+          "Database query latency"
+        ],
+        "available_telemetry": [],
+        "missing_telemetry": [
+          "Database CPU observation",
+          "Database CPU history",
+          "Database query latency"
+        ],
+        "completeness_ratio": 0.0
+      },
+      {
+        "hypothesis_id": "H3",
+        "required_telemetry": [
+          "Deployment event",
+          "Pre-deployment error rate",
+          "Post-deployment error rate"
+        ],
+        "available_telemetry": [],
+        "missing_telemetry": [
+          "Deployment event",
+          "Pre-deployment error rate",
+          "Post-deployment error rate"
+        ],
+        "completeness_ratio": 0.0
+      }
+    ],
+    "missing_information": [
+      "H1: Active database connections",
+      "H1: Maximum database connection capacity",
+      "H1: Application connection-acquisition errors",
+      "H2: Database CPU observation",
+      "H2: Database CPU history",
+      "H2: Database query latency",
+      "H3: Deployment event",
+      "H3: Pre-deployment error rate",
+      "H3: Post-deployment error rate"
+    ],
+    "overall_assessment": "moderate"
+  },
+  "hypotheses": [
+    {
+      "hypothesis_id": "H1",
+      "title": "Database connection pool exhaustion",
+      "root_cause_category": "connection_pool_exhaustion",
+      "explanation": "The payment API experienced elevated latency and HTTP 500 errors. Application logs showed failures to acquire database connections, which suggests that the database connection pool may have reached its configured limit.",
+      "supporting_evidence": [
+        "EV-D02",
+        "EV-D03"
+      ],
+      "contradicting_evidence": [],
+      "missing_evidence": [
+        "Database connection pool configuration limits",
+        "Database connection counts approaching the configured pool limit"
+      ],
+      "confidence": 0.6
+    },
+    {
+      "hypothesis_id": "H2",
+      "title": "Database CPU saturation",
+      "root_cause_category": "database_cpu_saturation",
+      "explanation": "The payment API experienced elevated latency and HTTP 500 errors. However, there is no direct evidence of high database CPU utilization or resource-intensive queries.",
+      "supporting_evidence": [],
+      "contradicting_evidence": [
+        "EV-D02",
+        "EV-D03"
+      ],
+      "missing_evidence": [
+        "Database CPU utilization metrics",
+        "Database query performance metrics"
+      ],
+      "confidence": 0.0
+    },
+    {
+      "hypothesis_id": "H3",
+      "title": "Deployment-related failure",
+      "root_cause_category": "deployment_failure",
+      "explanation": "The payment API experienced elevated latency and HTTP 500 errors shortly after deployment version v43. The previous deployment version 42 also caused a similar issue, suggesting a potential configuration error introduced by the deployment.",
+      "supporting_evidence": [
+        "EV-D01",
+        "EV-D02",
+        "EV-D03"
+      ],
+      "contradicting_evidence": [],
+      "missing_evidence": [
+        "Configuration differences between deployment versions",
+        "Application logs showing specific configuration errors"
+      ],
+      "confidence": 0.95
+    }
+  ],
+  "challenges": [
+    {
+      "hypothesis_id": "H1",
+      "challenge": "'Database connection pool exhaustion' remains unconfirmed because additional evidence is required.",
+      "weaknesses": [
+        "Supporting evidence alone does not establish causation.",
+        "No contradicting evidence is recorded; this does not establish that contradictory evidence is absent.",
+        "Evidence required to verify the hypothesis remains unavailable."
+      ],
+      "alternative_explanations": [
+        "A different underlying condition may produce the same symptoms; compare competing hypotheses against the evidence."
+      ],
+      "required_evidence": [
+        "Database connection pool configuration limits",
+        "Database connection counts approaching the configured pool limit",
+        "Search available metrics and logs for evidence that could weaken or falsify this hypothesis."
+      ]
+    },
+    {
+      "hypothesis_id": "H2",
+      "challenge": "'Database CPU saturation' requires further investigation because contradicting evidence is recorded.",
+      "weaknesses": [
+        "No supporting evidence is recorded for this hypothesis.",
+        "Recorded contradicting evidence must be reconciled.",
+        "Evidence required to verify the hypothesis remains unavailable."
+      ],
+      "alternative_explanations": [
+        "The proposed cause may not explain all observed evidence.",
+        "A different underlying condition may produce the same symptoms; compare competing hypotheses against the evidence."
+      ],
+      "required_evidence": [
+        "Database CPU utilization metrics",
+        "Database query performance metrics",
+        "Collect evidence that directly tests the proposed cause."
+      ]
+    },
+    {
+      "hypothesis_id": "H3",
+      "challenge": "'Deployment-related failure' remains unconfirmed because additional evidence is required.",
+      "weaknesses": [
+        "Supporting evidence alone does not establish causation.",
+        "No contradicting evidence is recorded; this does not establish that contradictory evidence is absent.",
+        "Evidence required to verify the hypothesis remains unavailable."
+      ],
+      "alternative_explanations": [
+        "A different underlying condition may produce the same symptoms; compare competing hypotheses against the evidence."
+      ],
+      "required_evidence": [
+        "Configuration differences between deployment versions",
+        "Application logs showing specific configuration errors",
+        "Search available metrics and logs for evidence that could weaken or falsify this hypothesis."
+      ]
+    }
+  ],
+  "causal_graph": {
+    "nodes": [
+      {
+        "node_id": "http-500",
+        "node_type": "symptom",
+        "label": "HTTP 500 errors increased",
+        "description": "The incident reports an increase in HTTP 500 responses."
+      },
+      {
+        "node_id": "api-latency",
+        "node_type": "symptom",
+        "label": "API latency increased",
+        "description": "The incident reports elevated response latency."
+      },
+      {
+        "node_id": "hypothesis-H1",
+        "node_type": "hypothesis",
+        "label": "Database connection pool exhaustion",
+        "description": "The payment API experienced elevated latency and HTTP 500 errors. Application logs showed failures to acquire database connections, which suggests that the database connection pool may have reached its configured limit."
+      },
+      {
+        "node_id": "hypothesis-H2",
+        "node_type": "hypothesis",
+        "label": "Database CPU saturation",
+        "description": "The payment API experienced elevated latency and HTTP 500 errors. However, there is no direct evidence of high database CPU utilization or resource-intensive queries."
+      },
+      {
+        "node_id": "hypothesis-H3",
+        "node_type": "hypothesis",
+        "label": "Deployment-related failure",
+        "description": "The payment API experienced elevated latency and HTTP 500 errors shortly after deployment version v43. The previous deployment version 42 also caused a similar issue, suggesting a potential configuration error introduced by the deployment."
+      }
+    ],
+    "edges": []
+  },
+  "root_cause": {
+    "primary_hypothesis_id": "H3",
+    "primary_hypothesis": "Deployment-related failure",
+    "confidence": 0.95,
+    "evidence_sufficiency": "insufficient",
+    "reasoning": [
+      "EV-D01",
+      "EV-D02",
+      "EV-D03"
+    ],
+    "supporting_evidence": [
+      "EV-D01",
+      "EV-D02",
+      "EV-D03"
+    ],
+    "contradicting_evidence": [],
+    "unresolved_questions": [
+      "Configuration differences between deployment versions",
+      "Application logs showing specific configuration errors",
+      "Hypothesis challenge: 'Deployment-related failure' remains unconfirmed because additional evidence is required.",
+      "Supporting evidence alone does not establish causation.",
+      "No contradicting evidence is recorded; this does not establish that contradictory evidence is absent.",
+      "Evidence required to verify the hypothesis remains unavailable.",
+      "Required evidence: Configuration differences between deployment versions",
+      "Required evidence: Application logs showing specific configuration errors",
+      "Required evidence: Search available metrics and logs for evidence that could weaken or falsify this hypothesis.",
+      "Alternative explanation: A different underlying condition may produce the same symptoms; compare competing hypotheses against the evidence."
+    ],
+    "conclusion": "'Deployment-related failure' is the leading hypothesis with a confidence score of 0.95, but the investigation has unresolved evidence limitations or competing explanations. The root cause remains unconfirmed."
+  },
+  "retrieved_knowledge": [
+    {
+      "document": {
+        "document_id": "HIST-003",
+        "document_type": "historical_incident",
+        "title": "Payment API Deployment Failure",
+        "content": "The payment API began returning HTTP 500 errors shortly after deployment version 42. Application logs showed a configuration error introduced by the deployment. Rolling back the deployment restored normal service."
+      },
+      "score": 0.6436
+    },
+    {
+      "document": {
+        "document_id": "RUNBOOK-003",
+        "document_type": "runbook",
+        "title": "Deployment Failure Investigation",
+        "content": "When an incident starts shortly after a deployment, compare the deployment timestamp with the incident start time. Inspect deployment changes, application configuration, logs, health checks, and error rates. Compare the new version with the previous stable version. Consider rollback only after confirming that the deployment is strongly associated with the failure."
+      },
+      "score": 0.5287
+    },
+    {
+      "document": {
+        "document_id": "HIST-001",
+        "document_type": "historical_incident",
+        "title": "Payment API Database Connection Pool Exhaustion",
+        "content": "The payment API experienced elevated latency and HTTP 500 errors. Database connections increased sharply while database CPU remained moderate. Application logs showed failures to acquire database connections. Investigation found that the database connection pool had reached its configured limit. The incident was resolved by increasing pool capacity and fixing connection handling."
+      },
+      "score": 0.5205
+    }
+  ],
+  "summary": "Investigation of incident P4-TEST-003 affecting payment-api. Evaluated 3 hypotheses. Leading hypothesis: Deployment-related failure. Confidence: 0.95. 'Deployment-related failure' is the leading hypothesis with a confidence score of 0.95, but the investigation has unresolved evidence limitations or competing explanations. The root cause remains unconfirmed.",
+  "recommended_next_steps": [
+    "Configuration differences between deployment versions",
+    "Application logs showing specific configuration errors",
+    "Hypothesis challenge: 'Deployment-related failure' remains unconfirmed because additional evidence is required.",
+    "Supporting evidence alone does not establish causation.",
+    "No contradicting evidence is recorded; this does not establish that contradictory evidence is absent.",
+    "Evidence required to verify the hypothesis remains unavailable.",
+    "Required evidence: Configuration differences between deployment versions",
+    "Required evidence: Application logs showing specific configuration errors",
+    "Required evidence: Search available metrics and logs for evidence that could weaken or falsify this hypothesis.",
+    "Alternative explanation: A different underlying condition may produce the same symptoms; compare competing hypotheses against the evidence."
+  ]
+}

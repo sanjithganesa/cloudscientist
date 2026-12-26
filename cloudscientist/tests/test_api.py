@@ -743,3 +743,86 @@ def test_llm_api_runs_real_investigation_pipeline(monkeypatch):
 
         for evidence_id in hypothesis["contradicting_evidence"]:
             assert evidence_id in evidence_ids
+def _customer_payload():
+    return {
+        "incident_id": "CUSTOMER-001",
+        "service": "payment-api",
+        "severity": "HIGH",
+        "started_at": "2026-12-25T10:30:00Z",
+        "symptoms": ["API latency increased"],
+        "affected_services": ["payment-api", "postgres-db"],
+        "description": "Payment API experiencing elevated latency.",
+        "evidence": [
+            {
+                "evidence_id": "CUSTOMER-E1",
+                "source": "CloudWatch",
+                "timestamp": "2026-12-25T10:31:00Z",
+                "metric": "database_cpu",
+                "value": 96,
+                "description": "Database CPU utilization reached 96%.",
+                "strength": "strong",
+            }
+        ],
+    }
+
+
+def test_customer_deterministic_investigation_uses_supplied_evidence(
+    monkeypatch,
+):
+    from app.api import routes
+
+    captured = {}
+
+    original_investigate = routes.investigator.investigate
+
+    def inspect_customer_input(incident, evidence):
+        captured["incident"] = incident
+        captured["evidence"] = evidence
+
+        return original_investigate(incident, evidence)
+
+    monkeypatch.setattr(
+        routes.investigator,
+        "investigate",
+        inspect_customer_input,
+    )
+
+    response = client.post(
+        "/api/v1/customer/investigate",
+        json=_customer_payload(),
+    )
+
+    assert response.status_code == 200
+
+    assert captured["incident"].scenario is None
+    assert captured["incident"].evidence_profile is None
+
+    assert len(captured["evidence"]) == 1
+    assert captured["evidence"][0].evidence_id == "CUSTOMER-E1"
+
+    response_data = response.json()
+
+    assert response_data["incident"]["scenario"] is None
+    assert response_data["incident"]["evidence_profile"] is None
+    assert len(response_data["evidence"]) == 1
+    assert response_data["evidence"][0]["evidence_id"] == "CUSTOMER-E1"
+
+
+def test_customer_llm_returns_503_when_bedrock_is_not_configured(
+    monkeypatch,
+):
+    from app.api import routes
+
+    monkeypatch.setattr(
+        routes,
+        "llm_investigator_agent",
+        None,
+    )
+
+    response = client.post(
+        "/api/v1/customer/investigate/llm",
+        json=_customer_payload(),
+    )
+
+    assert response.status_code == 503
+    assert "not configured" in response.json()["detail"]

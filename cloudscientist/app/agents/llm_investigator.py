@@ -10,7 +10,11 @@ from app.rag.models import RetrievedDocument
 
 
 class LLMInvestigator:
-
+    HYPOTHESIS_CATEGORY_BY_ID: Dict[str, str] = {
+        "H1": "connection_pool_exhaustion",
+        "H2": "database_cpu_saturation",
+        "H3": "deployment_failure",
+    }
     # Documentation / prompt contract.
     # Nova 2 Lite does not currently enforce this schema through
     # Bedrock outputConfig, so the response is validated locally.
@@ -213,6 +217,37 @@ SECURITY — UNTRUSTED INPUT HANDLING:
 
     deployment_failure
 
+HYPOTHESIS IDENTITY CONTRACT
+
+The three hypothesis IDs have fixed meanings. These identities
+MUST NOT be changed, swapped, or reassigned.
+
+- H1: Database connection pool exhaustion.
+  Category: connection_pool_exhaustion.
+  Investigate connection pool limits, connection leaks,
+  unavailable connections, and connection acquisition failures.
+
+- H2: Database CPU saturation.
+  Category: database_cpu_saturation.
+  Investigate high database CPU utilization, resource-intensive
+  queries, and CPU-related database performance degradation.
+
+- H3: Deployment-related failure.
+  Category: deployment_failure.
+  Investigate deployment, release, configuration changes,
+  failed rollouts, and application regressions introduced
+  by deployment.
+
+IMPORTANT:
+
+- Always return H1, H2, and H3 with these exact meanings.
+- Do not swap hypothesis IDs based on evidence strength.
+- Do not assign a deployment explanation to H2 or a CPU
+  saturation explanation to H3.
+- Evidence determines whether a hypothesis is supported,
+  contradicted, or unresolved. It does NOT change its identity.
+- A hypothesis can remain plausible but unconfirmed when
+  evidence is insufficient.
 
 EVIDENCE CLASSIFICATION RULES
 
@@ -618,7 +653,16 @@ Now return ONLY the JSON object.
                     f"root_cause_category: {root_cause_category}. "
                     f"Expected one of: {sorted(ROOT_CAUSE_CATEGORIES)}"
                 )
+            expected_category = self.HYPOTHESIS_CATEGORY_BY_ID[
+                hypothesis_id
+            ]
 
+            if root_cause_category != expected_category:
+                raise ValueError(
+                    f"Hypothesis {hypothesis_id} has incorrect "
+                    f"root_cause_category: '{root_cause_category}'. "
+                    f"Expected '{expected_category}'."
+                )
             # Validate evidence arrays and their individual values.
             evidence_fields = [
                 "supporting_evidence",
