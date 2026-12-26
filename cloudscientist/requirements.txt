@@ -1,8 +1,0 @@
-fastapi==0.141.1
-uvicorn==0.53.0
-boto3==1.43.99
-python-dotenv==1.2.3
-pydantic==2.13.5
-numpy==2.5.3
-sentence-transformers==6.1.0
-torch==2.16.0+cpu

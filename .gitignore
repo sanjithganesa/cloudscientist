@@ -48,3 +48,6 @@ build/
 # Local verification outputs
 cloudscientist-p2-*.txt
 evaluation_latest.txt
+
+# Node dependencies
+node_modules/
